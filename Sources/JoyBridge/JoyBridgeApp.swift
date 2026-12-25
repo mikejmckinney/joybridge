@@ -24,13 +24,13 @@ struct JoyBridgeMenu: View {
             Text(describe(side))
         }
         Divider()
-        Picker("Joy-Cons act as", selection: Binding(get: { bridge.outputKind }, set: bridge.choose)) {
-            Text("Keyboard and mouse").tag(Bridge.OutputKind.keyboard)
-            Text(GamepadOutput.isEntitled ? "Gamepad" : "Gamepad (this build isn't allowed to)")
-                .tag(Bridge.OutputKind.gamepad)
-                .selectionDisabled(!GamepadOutput.isEntitled)
+        if GamepadOutput.isEntitled {
+            Picker("Joy-Cons act as", selection: Binding(get: { bridge.outputKind }, set: bridge.choose)) {
+                Text("Gamepad").tag(Bridge.OutputKind.gamepad)
+                Text("Keyboard and mouse").tag(Bridge.OutputKind.keyboard)
+            }
+            .pickerStyle(.inline)
         }
-        .pickerStyle(.inline)
         Toggle("Pause", isOn: Binding(get: { bridge.isPaused }, set: bridge.setPaused))
         Divider()
         Button("Edit Key Map…", action: bridge.editKeyMap)
