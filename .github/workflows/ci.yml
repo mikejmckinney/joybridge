@@ -26,3 +26,9 @@ jobs:
         run: swift test
       - name: Build the app
         run: ./scripts/build-app.sh
+      - name: Launch the app
+        run: |
+          open build/JoyBridge.app
+          sleep 5
+          cat ~/Library/Logs/JoyBridge.log
+          pgrep -x JoyBridge

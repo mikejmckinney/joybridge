@@ -1,0 +1,58 @@
+import JoyConKit
+import SwiftUI
+
+@main
+struct JoyBridgeApp: App {
+    @StateObject private var bridge = Bridge()
+
+    var body: some Scene {
+        MenuBarExtra {
+            JoyBridgeMenu(bridge: bridge)
+        } label: {
+            Image(systemName: bridge.isConnected ? "gamecontroller.fill" : "gamecontroller")
+                .accessibilityLabel("JoyBridge")
+        }
+    }
+}
+
+struct JoyBridgeMenu: View {
+    @ObservedObject var bridge: Bridge
+
+    var body: some View {
+        if let problem = bridge.problem { Text(problem) }
+        ForEach(Side.allCases, id: \.self) { side in
+            Text(describe(side))
+        }
+        Divider()
+        Picker("Joy-Cons act as", selection: Binding(get: { bridge.outputKind }, set: bridge.choose)) {
+            Text("Keyboard and mouse").tag(Bridge.OutputKind.keyboard)
+            Text(GamepadOutput.isEntitled ? "Gamepad" : "Gamepad (this build isn't allowed to)")
+                .tag(Bridge.OutputKind.gamepad)
+                .selectionDisabled(!GamepadOutput.isEntitled)
+        }
+        .pickerStyle(.inline)
+        Toggle("Pause", isOn: Binding(get: { bridge.isPaused }, set: bridge.setPaused))
+        Divider()
+        Button("Edit Key Map…", action: bridge.editKeyMap)
+        Button("Reload Key Map", action: bridge.reloadKeyMap)
+        Button("Reconnect Without SYNC…", action: bridge.rememberThisMac)
+            .disabled(!bridge.isConnected)
+        Button("Show Log", action: bridge.showLog)
+        Divider()
+        Button("Quit JoyBridge") { NSApp.terminate(nil) }
+            .keyboardShortcut("q")
+    }
+
+    private func describe(_ side: Side) -> String {
+        let name = side == .left ? "Left Joy-Con" : "Right Joy-Con"
+        switch bridge.links[side] ?? .searching {
+        case .searching:
+            return "\(name): hold SYNC until the lights run"
+        case .connecting:
+            return "\(name): connecting"
+        case .connected(let volts, let rate):
+            let battery = volts.map { String(format: ", battery %.2f V", $0) } ?? ""
+            return "\(name): connected, \(rate) updates/s\(battery)"
+        }
+    }
+}

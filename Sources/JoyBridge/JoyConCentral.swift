@@ -1,0 +1,237 @@
+import CoreBluetooth
+import IOBluetooth
+import JoyConKit
+
+/// Finds Joy-Cons over Bluetooth LE and keeps one connection per side.
+/// Everything here runs on the main queue.
+final class JoyConCentral: NSObject {
+    enum LinkState: Equatable {
+        case searching
+        case connecting
+        case connected(volts: Double?, reportsPerSecond: Int)
+    }
+
+    var onInput: (Side, JoyConInput) -> Void = { _, _ in }
+    var onDisconnect: (Side) -> Void = { _ in }
+    var onChange: () -> Void = {}
+
+    private final class Link {
+        let peripheral: CBPeripheral
+        let session: JoyConSession
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        var command: CBCharacteristic?
+        var volts: Double?
+        var reports = 0
+        var reportsPerSecond = 0
+
+        init(peripheral: CBPeripheral, side: Side) {
+            self.peripheral = peripheral
+            session = JoyConSession(side: side)
+        }
+    }
+
+    private static let setupLimit: TimeInterval = 15
+
+    private var manager: CBCentralManager!
+    private var links: [Side: Link] = [:]
+    private var lastRateUpdate = ProcessInfo.processInfo.systemUptime
+
+    /// The address a Joy-Con paired with this Mac calls for. Read once
+    /// Bluetooth is on, because macOS hides it until the user allows access.
+    private var macAddress: BluetoothAddress?
+
+    func start() {
+        manager = CBCentralManager(delegate: self, queue: .main)
+        let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in self?.tick() }
+        // Common modes keep it running while a menu is open.
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    func state(of side: Side) -> LinkState {
+        guard let link = links[side] else { return .searching }
+        guard link.session.isReady else { return .connecting }
+        return .connected(volts: link.volts, reportsPerSecond: link.reportsPerSecond)
+    }
+
+    /// Why Bluetooth can't be used, or nil when it can.
+    var problem: String? {
+        switch manager?.state {
+        case .poweredOff: "Bluetooth is off."
+        case .unauthorized: "Allow JoyBridge in System Settings > Privacy & Security > Bluetooth."
+        case .unsupported: "This Mac has no Bluetooth LE."
+        default: nil
+        }
+    }
+
+    /// Stores this Mac in every connected Joy-Con. Calls back with the sides
+    /// that took it.
+    func rememberThisMac(completion: @escaping (Set<Side>) -> Void) {
+        let ready = links.values.filter(\.session.isReady)
+        guard let macAddress, !ready.isEmpty else { return completion([]) }
+        var pending = ready.count
+        var stored: Set<Side> = []
+        for link in ready {
+            link.session.remember(host: macAddress) { succeeded in
+                Log.write("\(link.session.side): remember this Mac \(succeeded ? "succeeded" : "failed")")
+                if succeeded { stored.insert(link.session.side) }
+                pending -= 1
+                if pending == 0 { completion(stored) }
+            }
+        }
+    }
+
+    private func scan() {
+        guard manager.state == .poweredOn else { return }
+        guard links.count < Side.allCases.count else { return manager.stopScan() }
+        // Duplicates matter: a Joy-Con ignored while calling for its console
+        // must be seen again once SYNC is held.
+        manager.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
+    }
+
+    private func tick() {
+        let now = ProcessInfo.processInfo.systemUptime
+        for (side, link) in links {
+            link.session.tick()
+            if !link.session.isReady, now - link.startedAt > Self.setupLimit {
+                Log.write("\(side): setup took over \(Int(Self.setupLimit)) s, retrying")
+                drop(link)
+            }
+        }
+        guard now - lastRateUpdate >= 1 else { return }
+        for link in links.values {
+            link.reportsPerSecond = Int((Double(link.reports) / (now - lastRateUpdate)).rounded())
+            link.reports = 0
+        }
+        lastRateUpdate = now
+        onChange()
+    }
+
+    private func drop(_ link: Link) {
+        manager.cancelPeripheralConnection(link.peripheral)
+        remove(link)
+    }
+
+    private func remove(_ link: Link) {
+        let side = link.session.side
+        guard links[side] === link else { return }
+        links[side] = nil
+        onDisconnect(side)
+        onChange()
+        scan()
+    }
+
+    private func link(for peripheral: CBPeripheral) -> Link? {
+        links.values.first { $0.peripheral === peripheral }
+    }
+}
+
+extension JoyConCentral: CBCentralManagerDelegate {
+    func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        Log.write("bluetooth state \(central.state.rawValue), authorization \(CBCentralManager.authorization.rawValue)")
+        if central.state == .poweredOn {
+            macAddress = IOBluetoothHostController.default()?.addressAsString().flatMap(BluetoothAddress.init)
+            if macAddress == nil { Log.write("this Mac's Bluetooth address is unavailable") }
+        } else {
+            links.values.forEach(remove)
+        }
+        scan()
+        onChange()
+    }
+
+    func centralManager(
+        _ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
+        advertisementData: [String: Any], rssi: NSNumber
+    ) {
+        guard let data = advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data,
+              let advertisement = Advertisement(manufacturerData: data),
+              links[advertisement.side] == nil,
+              advertisement.isMeant(for: macAddress)
+        else { return }
+
+        let side = advertisement.side
+        let link = Link(peripheral: peripheral, side: side)
+        link.session.onLog = { Log.write("\(side): \($0)") }
+        link.session.onSend = { [weak link] bytes in
+            guard let link, let command = link.command else { return }
+            link.peripheral.writeValue(Data(bytes), for: command, type: .withoutResponse)
+        }
+        link.session.onReady = { [weak self] in
+            Log.write("\(side): ready")
+            self?.onChange()
+        }
+        link.session.onFailure = { [weak self, weak link] in
+            if let link { self?.drop(link) }
+        }
+        links[side] = link
+        scan()
+        peripheral.delegate = self
+        Log.write("\(side): found, signal \(rssi) dBm, connecting")
+        central.connect(peripheral)
+        onChange()
+    }
+
+    func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        peripheral.discoverServices([CBUUID(string: GATT.service)])
+    }
+
+    func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
+        lost(peripheral, error)
+    }
+
+    func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
+        lost(peripheral, error)
+    }
+
+    private func lost(_ peripheral: CBPeripheral, _ error: Error?) {
+        guard let link = link(for: peripheral) else { return }
+        Log.write("\(link.session.side): disconnected, \(error?.localizedDescription ?? "no error")")
+        remove(link)
+    }
+}
+
+extension JoyConCentral: CBPeripheralDelegate {
+    func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        guard let link = link(for: peripheral) else { return }
+        guard let service = peripheral.services?.first else {
+            Log.write("\(link.session.side): no controller service, \(error?.localizedDescription ?? "no error")")
+            return drop(link)
+        }
+        let wanted = [GATT.input, GATT.command, GATT.response].map { CBUUID(string: $0) }
+        peripheral.discoverCharacteristics(wanted, for: service)
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
+        guard let link = link(for: peripheral) else { return }
+        let found = service.characteristics ?? []
+        guard let command = found.first(where: { $0.uuid == CBUUID(string: GATT.command) }), found.count == 3 else {
+            Log.write("\(link.session.side): characteristics missing, \(error?.localizedDescription ?? "no error")")
+            return drop(link)
+        }
+        link.command = command
+        for characteristic in found where characteristic !== command {
+            peripheral.setNotifyValue(true, for: characteristic)
+        }
+    }
+
+    func peripheral(
+        _ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?
+    ) {
+        guard let link = link(for: peripheral) else { return }
+        if let error {
+            Log.write("\(link.session.side): notifications refused, \(error.localizedDescription)")
+            return drop(link)
+        }
+        if characteristic.uuid == CBUUID(string: GATT.response) { link.session.start() }
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
+        guard let link = link(for: peripheral), let data = characteristic.value else { return }
+        if characteristic.uuid == CBUUID(string: GATT.response) {
+            link.session.receiveResponse(data)
+        } else if let input = link.session.receiveInput(data) {
+            link.reports += 1
+            link.volts = input.batteryVolts
+            onInput(link.session.side, input)
+        }
+    }
+}
