@@ -17,6 +17,7 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(joyCon.received, [
             "0291010400080000 407e000080300100",
             "0291010400080000 407e000040c01f00",
+            "0291010400080000 407e000040300100",
             "0c91010200040000 37000000",
             "0a91010800140000 01ffffffffffffffff350046 0000000000000000",
             "0c91010400040000 37000000",
@@ -54,6 +55,23 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(half.stick.y, 0, accuracy: 0.001)
     }
 
+    func testSensorsAreDecoded() throws {
+        let session = session()
+        let joyCon = FakeJoyCon(session)
+        session.start()
+        // 1 g up, and 1000 degrees per second around z, before the bias.
+        let input = try XCTUnwrap(session.receiveInput(report(
+            mouse: "0100 ffff 0000 1400", motion: "0000 0000 0010 0000 0000 0040"
+        )))
+        XCTAssertEqual(input.mouse, MouseSample(x: 1, y: 65535, distance: 20))
+        XCTAssertEqual(input.acceleration.z, 1, accuracy: 0.001)
+        // The recorded Joy-Con's own bias is -0.56, -0.74 and 0.09.
+        XCTAssertEqual(input.rotation.x, 0.558, accuracy: 0.001)
+        XCTAssertEqual(input.rotation.y, 0.735, accuracy: 0.001)
+        XCTAssertEqual(input.rotation.z, 999.94, accuracy: 0.05)
+        _ = joyCon
+    }
+
     func testInputIsIgnoredBeforeSetup() {
         XCTAssertNil(session().receiveInput(report(buttons: .a)))
     }
@@ -70,8 +88,8 @@ final class SessionTests: XCTestCase {
         session.tick()
         XCTAssertEqual(joyCon.received.count, 1, "resent before the timeout")
 
-        for _ in 0..<15 { now += 1; session.tick() }
-        XCTAssertEqual(joyCon.received.count, 15, "three tries for each of five commands")
+        for _ in 0..<18 { now += 1; session.tick() }
+        XCTAssertEqual(joyCon.received.count, 18, "three tries for each of six commands")
         XCTAssertEqual(failures, 1)
         XCTAssertFalse(session.isReady)
     }

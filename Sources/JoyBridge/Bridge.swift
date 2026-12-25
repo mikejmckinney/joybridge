@@ -11,9 +11,13 @@ final class Bridge: ObservableObject {
     @Published private(set) var problem: String?
     @Published private(set) var outputKind: OutputKind = GamepadOutput.isEntitled ? .gamepad : .keyboard
     @Published private(set) var isPaused = false
+    @Published private(set) var isMouseModeOn = UserDefaults.standard.bool(forKey: Bridge.mouseModeKey)
+    @Published private(set) var isGyroOn = UserDefaults.standard.bool(forKey: Bridge.gyroKey)
 
     private let central = JoyConCentral()
     private static let approvedKey = "approvedJoyCons"
+    private static let mouseModeKey = "mouseMode"
+    private static let gyroKey = "gyroAiming"
     private let keyMapURL = URL.applicationSupportDirectory.appending(path: "JoyBridge/keymap.json")
     private var gate: InputGate
     /// Joy-Cons with a question on screen, so a shaky connection asks once.
@@ -75,6 +79,18 @@ final class Bridge: ObservableObject {
 
     func setPaused(_ paused: Bool) {
         isPaused = paused
+        startOutput()
+    }
+
+    func setMouseMode(_ isOn: Bool) {
+        isMouseModeOn = isOn
+        UserDefaults.standard.set(isOn, forKey: Self.mouseModeKey)
+        startOutput()
+    }
+
+    func setGyro(_ isOn: Bool) {
+        isGyroOn = isOn
+        UserDefaults.standard.set(isOn, forKey: Self.gyroKey)
         startOutput()
     }
 
@@ -185,7 +201,8 @@ final class Bridge: ObservableObject {
         guard !isPaused else { return }
         do {
             switch outputKind {
-            case .keyboard: output = try KeyboardOutput(loadKeyMap())
+            case .keyboard:
+                output = try KeyboardOutput(loadKeyMap(), mouseMode: isMouseModeOn, gyroAiming: isGyroOn)
             case .gamepad: output = try GamepadOutput(onRumble: central.play)
             }
         } catch {

@@ -31,6 +31,10 @@ struct JoyBridgeMenu: View {
             }
             .pickerStyle(.inline)
         }
+        if bridge.outputKind == .keyboard {
+            Toggle("Mouse Mode", isOn: Binding(get: { bridge.isMouseModeOn }, set: bridge.setMouseMode))
+            Toggle("Gyro Aiming", isOn: Binding(get: { bridge.isGyroOn }, set: bridge.setGyro))
+        }
         Toggle("Pause", isOn: Binding(get: { bridge.isPaused }, set: bridge.setPaused))
         Divider()
         Button("Edit Key Map…", action: bridge.editKeyMap)

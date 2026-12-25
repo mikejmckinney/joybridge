@@ -18,6 +18,8 @@ final class FakeJoyCon {
         02accaaa533555933009933009d2200dd2200dccacd9ccacd9d4422dd4422d8ff4488ff4480fffff
         149882a3b4499b944bffffffffffffffffffffffffffffff
         """
+    static let gyroCalibration = "0201010410780000 4000000040300100 360ad8416bb31fbcbb4b52bc707fce3a"
+        + String(repeating: "ff", count: 48)
     static let noUserCalibration = "0201010410780000 4000000040c01f00" + String(repeating: "ff", count: 64)
 
     private(set) var received: [[UInt8]] = []
@@ -38,7 +40,12 @@ final class FakeJoyCon {
 
     private func reply(to command: [UInt8]) -> [UInt8] {
         switch (command[0], command[3]) {
-        case (0x02, 0x04): bytes(command[13] == 0xC0 ? userCalibration : Self.factoryCalibration)
+        case (0x02, 0x04):
+            switch command[12...13] {
+            case [0x80, 0x30]: bytes(Self.factoryCalibration)
+            case [0x40, 0x30]: bytes(Self.gyroCalibration)
+            default: bytes(userCalibration)
+            }
         case (0x0C, 0x02): bytes("0c01010210780000 00000000")
         case (0x0C, 0x04): bytes("0c01010410780000 00000000")
         case (0x15, 0x01): bytes("1501010110780000 010401 665544332211")
@@ -52,11 +59,16 @@ final class FakeJoyCon {
 }
 
 /// A 63-byte input report. The default sticks are the captured resting value.
-func report(buttons: Buttons = [], left: String = "164882", right: String = "164882") -> Data {
+func report(
+    buttons: Buttons = [], left: String = "164882", right: String = "164882",
+    mouse: String = "0000 0000 0000 0000", motion: String = "0000 0000 0000 0000 0000 0000"
+) -> Data {
     var report = [UInt8](repeating: 0, count: 63)
     for index in 0..<4 { report[4 + index] = UInt8(truncatingIfNeeded: buttons.rawValue >> (index * 8)) }
     report.replaceSubrange(0x0A..<0x0D, with: bytes(left))
     report.replaceSubrange(0x0D..<0x10, with: bytes(right))
+    report.replaceSubrange(0x10..<0x18, with: bytes(mouse))
     report.replaceSubrange(0x1F..<0x21, with: bytes("dc0f")) // 4060 mV
+    report.replaceSubrange(0x30..<0x3C, with: bytes(motion))
     return Data(report)
 }

@@ -39,46 +39,86 @@ public struct Buttons: OptionSet, Hashable, Sendable {
     }
 }
 
-/// One input report from one Joy-Con.
+/// The optical sensor on the side of a Joy-Con. The position starts anywhere
+/// and wraps around.
+public struct MouseSample: Equatable, Sendable {
+    let x, y: UInt16
+    /// Under 256 on a surface and around 3000 in the air.
+    let distance: UInt16
+}
+
+/// One input report from one Joy-Con. Held upright and pointing away from the
+/// user, x is right, y is forward and z is up.
 public struct JoyConInput: Equatable, Sendable {
     public let buttons: Buttons
     public let stick: SIMD2<Float>
     public let batteryVolts: Double
+    var mouse: MouseSample?
+    /// Multiples of gravity. At rest it points up.
+    var acceleration = SIMD3<Float>.zero
+    /// Degrees per second around each axis.
+    var rotation = SIMD3<Float>.zero
 }
 
 extension JoyConInput {
-    init?(report data: Data, side: Side, calibration: StickCalibration) {
+    private static let gravitiesPerUnit: Float = 8 / 32767
+    private static let degreesPerUnit: Float = 2000 / 32767
+
+    init?(report data: Data, side: Side, calibration: StickCalibration, rotationBias: SIMD3<Float> = .zero) {
         let bytes = [UInt8](data)
-        guard bytes.count >= 0x21 else { return nil }
+        guard bytes.count >= 0x3C else { return nil }
         buttons = Buttons(rawValue: littleEndian(bytes[4..<8])).intersection(.on(side))
         let raw = unpackStick(side == .left ? bytes[0x0A..<0x0D] : bytes[0x0D..<0x10])
         stick = calibration.normalize(raw)
         batteryVolts = Double(littleEndian(bytes[0x1F..<0x21])) / 1000
+        func word(_ offset: Int) -> UInt16 { UInt16(littleEndian(bytes[offset..<offset + 2])) }
+        func vector(_ offset: Int) -> SIMD3<Float> {
+            SIMD3(word(offset), word(offset + 2), word(offset + 4)).map { Float(Int16(bitPattern: $0)) }
+        }
+        mouse = MouseSample(x: word(0x10), y: word(0x12), distance: word(0x16))
+        acceleration = vector(0x30) * Self.gravitiesPerUnit
+        rotation = vector(0x36) * Self.degreesPerUnit - rotationBias
+    }
+}
+
+private extension SIMD3 {
+    func map<T: SIMDScalar>(_ transform: (Scalar) -> T) -> SIMD3<T> {
+        SIMD3<T>(transform(x), transform(y), transform(z))
     }
 }
 
 /// Both Joy-Cons merged into one gamepad.
 public struct GamepadState: Equatable, Sendable {
-    public private(set) var buttons: Buttons = []
-    public private(set) var leftStick = SIMD2<Float>.zero
-    public private(set) var rightStick = SIMD2<Float>.zero
+    private var left, right: JoyConInput?
 
     public init() {}
 
+    public var buttons: Buttons { (left?.buttons ?? []).union(right?.buttons ?? []) }
+    public var leftStick: SIMD2<Float> { stick(.left) }
+    public var rightStick: SIMD2<Float> { stick(.right) }
+
+    /// The latest report from one side, or nil when it isn't connected.
+    func input(_ side: Side) -> JoyConInput? {
+        side == .left ? left : right
+    }
+
+    func stick(_ side: Side) -> SIMD2<Float> {
+        input(side)?.stick ?? .zero
+    }
+
     public mutating func apply(_ input: JoyConInput, from side: Side) {
-        set(buttons: input.buttons, stick: input.stick, side: side)
+        set(input, side: side)
     }
 
     /// Releases everything a disconnected Joy-Con was holding.
     public mutating func clear(_ side: Side) {
-        set(buttons: [], stick: .zero, side: side)
+        set(nil, side: side)
     }
 
-    private mutating func set(buttons new: Buttons, stick: SIMD2<Float>, side: Side) {
-        buttons = buttons.subtracting(.on(side)).union(new)
+    private mutating func set(_ input: JoyConInput?, side: Side) {
         switch side {
-        case .left: leftStick = stick
-        case .right: rightStick = stick
+        case .left: left = input
+        case .right: right = input
         }
     }
 }
