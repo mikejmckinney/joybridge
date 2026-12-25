@@ -32,7 +32,7 @@ You need macOS 15 or later and Apple's command line tools
    on in System Settings > Privacy & Security > Accessibility. Without it, macOS
    ignores the key presses.
 
-<img src="docs/menu.png" width="390" alt="The JoyBridge menu: a Bluetooth warning, the status of each Joy-Con, Pause, Edit Key Map, Reload Key Map, Reconnect Without SYNC, Show Log and Quit.">
+<img src="docs/menu.png" width="390" alt="The JoyBridge menu: a Bluetooth warning, the status of each Joy-Con, Pause, Edit Key Map, Reload Key Map, Test Rumble, Reconnect Without SYNC, Show Log and Quit.">
 
 *The menu on a test Mac that has no Bluetooth, which the first line reports.*
 

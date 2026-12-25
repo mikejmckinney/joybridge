@@ -61,7 +61,8 @@ final class GamepadOutput: Output {
 }
 
 /// Receives what games send to the gamepad. Rumble is all it understands.
-private final class RequestHandler: HIDVirtualDeviceDelegate {
+/// Unchecked, because `onRumble` never changes and only runs on the main queue.
+private final class RequestHandler: HIDVirtualDeviceDelegate, @unchecked Sendable {
     private let onRumble: (Rumble, TimeInterval) -> Void
 
     init(onRumble: @escaping (Rumble, TimeInterval) -> Void) {
