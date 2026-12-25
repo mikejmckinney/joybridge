@@ -7,8 +7,10 @@ Nintendo's own Bluetooth protocol.
 The Joy-Cons act as a keyboard and mouse. A build signed with a permission from
 Apple can present them as a gamepad (see [Gamepad output](#gamepad-output)).
 
-**Status:** not yet tried with physical Joy-Cons. The tests replay a recorded
-session between a right Joy-Con 2 and a Switch 2, and press real keys on macOS.
+**Status:** on 25 December 2026 a pair of Joy-Cons connected to a MacBook Pro and
+worked as a mouse and as a gamepad. Gyro aiming and pairing without SYNC haven't
+been tried on real ones. The tests replay a recorded session between a right
+Joy-Con 2 and a Switch 2, and press real keys on macOS.
 
 ## Install
 
@@ -100,10 +102,10 @@ from a Switch 2 in the same room.
 
 This makes the Joy-Cons one Xbox Series controller that games can find, with
 rumble. Buttons are matched by position, so B on the Joy-Con is A on the Xbox
-layout. Nobody has run this output yet, and Apple
-[says](https://developer.apple.com/forums/thread/812774) its Game Controller
-framework has checks that skip virtual devices, so some Mac games may not see
-it.
+layout. The buttons and rumble worked in Palworld on play.xbox.com in a browser.
+Apple [says](https://developer.apple.com/forums/thread/812774) its Game
+Controller framework has checks that skip virtual devices, so some Mac games may
+not see it.
 
 macOS lets an app create a virtual gamepad only if it is signed with the
 `com.apple.developer.hid.virtual.device` entitlement. Being an administrator
@@ -174,6 +176,12 @@ connection step.
 
 - *"hold SYNC until the lights run" never changes:* the Joy-Con may still be
   talking to a nearby console. Put the console to sleep and hold SYNC again.
+- *Buttons feel late:* the menu shows how many updates a second each Joy-Con
+  sends. At 33, a press waits up to 30 ms for the next one. macOS chooses that
+  rate and gives apps no way to raise it. A game streamed from the internet adds
+  its own delay, so compare with a gamepad test page.
+- *The battery percentage looks wrong:* it is estimated from the voltage, so
+  treat it as a rough guide.
 - *Connected, but no key presses:* check the Accessibility switch above, and
   that **Pause** is off.
 

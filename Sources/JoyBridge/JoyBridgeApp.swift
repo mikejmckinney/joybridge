@@ -60,9 +60,9 @@ struct JoyBridgeMenu: View {
             return "\(name): connecting"
         case .connected(let id, _, _) where !bridge.isApproved(id):
             return "\(name): waiting for you to allow it"
-        case .connected(_, let volts, let rate):
-            let battery = volts.map { String(format: ", battery %.2f V", $0) } ?? ""
-            return "\(name): connected, \(rate) updates/s\(battery)"
+        case .connected(_, let percent, let rate):
+            let battery = percent.map { ", battery about \($0)%" } ?? ""
+            return "\(name): connected\(battery), \(rate) updates/s"
         }
     }
 }

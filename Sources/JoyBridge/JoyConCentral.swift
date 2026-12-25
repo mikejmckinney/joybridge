@@ -8,7 +8,7 @@ final class JoyConCentral: NSObject {
     enum LinkState: Equatable {
         case searching
         case connecting
-        case connected(id: UUID, volts: Double?, reportsPerSecond: Int)
+        case connected(id: UUID, batteryPercent: Int?, reportsPerSecond: Int)
     }
 
     var onReady: (Side, UUID) -> Void = { _, _ in }
@@ -25,7 +25,7 @@ final class JoyConCentral: NSObject {
         let startedAt = ProcessInfo.processInfo.systemUptime
         var command: CBCharacteristic?
         var rumble: CBCharacteristic?
-        var volts: Double?
+        var battery = BatteryGauge()
         var reports = 0
         var reportsPerSecond = 0
 
@@ -38,7 +38,10 @@ final class JoyConCentral: NSObject {
     private static let setupLimit: TimeInterval = 15
 
     private var manager: CBCentralManager!
-    private var links: [Side: Link] = [:]
+    private var links: [Side: Link] = [:] {
+        didSet { keepAwake(!links.isEmpty) }
+    }
+    private var activity: NSObjectProtocol?
     private var ignored: Set<UUID> = []
     private var lastRateUpdate = ProcessInfo.processInfo.systemUptime
 
@@ -58,7 +61,7 @@ final class JoyConCentral: NSObject {
     func state(of side: Side) -> LinkState {
         guard let link = links[side] else { return .searching }
         guard link.session.isReady else { return .connecting }
-        return .connected(id: link.id, volts: link.volts, reportsPerSecond: link.reportsPerSecond)
+        return .connected(id: link.id, batteryPercent: link.battery.percent, reportsPerSecond: link.reportsPerSecond)
     }
 
     /// Why Bluetooth can't be used, or nil when it can.
@@ -147,6 +150,19 @@ final class JoyConCentral: NSObject {
         }
         lastRateUpdate = now
         onChange()
+    }
+
+    /// macOS slows down an app that has no window in front, which would delay
+    /// every button press. The Mac itself may still sleep.
+    private func keepAwake(_ isNeeded: Bool) {
+        if isNeeded, activity == nil {
+            activity = ProcessInfo.processInfo.beginActivity(
+                options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical], reason: "Passing on Joy-Con input"
+            )
+        } else if !isNeeded, let running = activity {
+            ProcessInfo.processInfo.endActivity(running)
+            activity = nil
+        }
     }
 
     private func drop(_ link: Link) {
@@ -283,7 +299,7 @@ extension JoyConCentral: CBPeripheralDelegate {
             link.session.receiveResponse(data)
         } else if let input = link.session.receiveInput(data) {
             link.reports += 1
-            link.volts = input.batteryVolts
+            link.battery.add(volts: input.batteryVolts)
             onInput(link.session.side, link.id, input)
         }
     }
