@@ -2,39 +2,23 @@ import XCTest
 @testable import JoyConKit
 
 final class BatteryTests: XCTestCase {
-    private func percent(at volts: Double) -> Int? {
-        var gauge = BatteryGauge()
-        gauge.add(volts: volts)
-        return gauge.percent
+    private var battery = Battery()
+
+    func testReadsTheJoyConsOwnGauge() {
+        battery.update(volts: 3.4213)
+        XCTAssertEqual(battery.summary, "3.42 V")
+        // The start of report 0x08 from the recorded right Joy-Con: level 4, not charging.
+        battery.update(status: Data([0x2A, 0x10, 0x00, 0x00]))
+        XCTAssertEqual(battery.summary, "about 50%")
+        battery.update(status: Data([0x2B, 0x27, 0x00, 0x00]))
+        XCTAssertEqual(battery.summary, "about 100%", "charging flags are not part of the level")
     }
 
-    func testVoltageBecomesAPercentage() {
-        XCTAssertEqual(percent(at: 4.45), 100)
-        XCTAssertEqual(percent(at: 4.6), 100)
-        XCTAssertEqual(percent(at: 4.06), 75)
-        XCTAssertEqual(percent(at: 3.85), 50)
-        XCTAssertEqual(percent(at: 3.6), 5)
-        XCTAssertEqual(percent(at: 3.4), 0)
-        XCTAssertEqual(percent(at: 3.0), 0)
-    }
-
-    func testNoReadingMeansNoPercentage() {
-        XCTAssertNil(BatteryGauge().percent)
-        XCTAssertNil(percent(at: 0))
-    }
-
-    func testAShortRumbleDoesNotChangeTheReading() {
-        var gauge = BatteryGauge()
-        gauge.add(volts: 4.03)
-        for _ in 0..<60 { gauge.add(volts: 3.85) }
-        XCTAssertEqual(gauge.percent, 70)
-        XCTAssertEqual(percent(at: 4.03), 70)
-    }
-
-    func testTheReadingFollowsTheBattery() {
-        var gauge = BatteryGauge()
-        gauge.add(volts: 4.2)
-        for _ in 0..<10_000 { gauge.add(volts: 3.85) }
-        XCTAssertEqual(gauge.percent, 50)
+    func testIgnoresReportsWithoutAReading() {
+        XCTAssertNil(battery.summary)
+        battery.update(status: Data())
+        battery.update(status: Data(count: 63))
+        battery.update(status: Data([0x01, 0x3C]))
+        XCTAssertNil(battery.level)
     }
 }

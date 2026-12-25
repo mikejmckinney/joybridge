@@ -50,7 +50,7 @@ public struct MouseSample: Equatable, Sendable {
 /// One input report from one Joy-Con. Held upright and pointing away from the
 /// user, x is right, y is forward and z is up.
 public struct JoyConInput: Equatable, Sendable {
-    public let buttons: Buttons
+    public internal(set) var buttons: Buttons
     public let stick: SIMD2<Float>
     public let batteryVolts: Double
     var mouse: MouseSample?
@@ -108,6 +108,14 @@ public struct GamepadState: Equatable, Sendable {
 
     public mutating func apply(_ input: JoyConInput, from side: Side) {
         set(input, side: side)
+    }
+
+    /// The same state with every other button let go.
+    func keeping(_ buttons: Buttons) -> GamepadState {
+        var state = self
+        state.left?.buttons.formIntersection(buttons)
+        state.right?.buttons.formIntersection(buttons)
+        return state
     }
 
     /// Releases everything a disconnected Joy-Con was holding.

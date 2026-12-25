@@ -38,18 +38,19 @@ public struct KeyMap: Codable, Equatable, Sendable {
     var sensorSpeed: Float
     /// Points the pointer moves for each degree the Joy-Con turns.
     var gyroSpeed: Float
-    /// How strongly turning pushes the gamepad's right stick. At 1, turning
-    /// 180 degrees a second pushes it all the way.
+    /// How far a game's view turns for each degree the Joy-Con turns, once the
+    /// next two settings match the game.
     var gyroStickSpeed: Float
-    /// The smallest tilt a turn gives the stick, from 0 to 1. It gets past the
-    /// small tilts that games ignore.
+    /// The stick tilt that the game starts to notice, from 0 to 1.
     var gyroStickStart: Float
+    /// Degrees per second the game turns with the stick all the way over.
+    var gyroStickFullTurn: Float
     /// Hold this button to aim with the gyro. Empty means always.
-    var gyroButton: String
+    public var gyroButton: String
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
         case buttons, leftStick, rightStick, mouseSpeed, scrollSpeed, sensorSpeed, gyroSpeed,
-             gyroStickSpeed, gyroStickStart, gyroButton
+             gyroStickSpeed, gyroStickStart, gyroStickFullTurn, gyroButton
     }
 
     public static let standard = KeyMap(
@@ -67,11 +68,17 @@ public struct KeyMap: Codable, Equatable, Sendable {
         gyroSpeed: 30,
         gyroStickSpeed: 1,
         gyroStickStart: 0.12,
+        gyroStickFullTurn: 180,
         gyroButton: "zl"
     )
 
     func stick(_ side: Side) -> Stick {
         side == .left ? leftStick : rightStick
+    }
+
+    /// For the log.
+    public var gyroSummary: String {
+        "the game notices a tilt of \(gyroStickStart) and turns \(gyroStickFullTurn) degrees a second"
     }
 
     /// The button that turns the gyro on. Empty when it always is.
@@ -111,6 +118,8 @@ extension KeyMap {
         gyroSpeed = try fields.decodeIfPresent(Float.self, forKey: .gyroSpeed) ?? standard.gyroSpeed
         gyroStickSpeed = try fields.decodeIfPresent(Float.self, forKey: .gyroStickSpeed) ?? standard.gyroStickSpeed
         gyroStickStart = try fields.decodeIfPresent(Float.self, forKey: .gyroStickStart) ?? standard.gyroStickStart
+        gyroStickFullTurn = try fields.decodeIfPresent(Float.self, forKey: .gyroStickFullTurn)
+            ?? standard.gyroStickFullTurn
         gyroButton = try fields.decodeIfPresent(String.self, forKey: .gyroButton) ?? standard.gyroButton
     }
 }

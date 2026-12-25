@@ -102,18 +102,60 @@ final class Bridge: ObservableObject {
     /// Opens the key map in the user's editor, writing the default one first.
     func editKeyMap() {
         do {
-            if !FileManager.default.fileExists(atPath: keyMapURL.path) {
-                let folder = keyMapURL.deletingLastPathComponent()
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                try KeyMap.standard.json().write(to: keyMapURL)
-            }
-            // Finder steps in when no app is set to open .json files.
-            if !NSWorkspace.shared.open(keyMapURL) {
-                NSWorkspace.shared.activateFileViewerSelecting([keyMapURL])
-            }
+            if !FileManager.default.fileExists(atPath: keyMapURL.path) { try save(.standard) }
+            // Not the usual app for .json files. That can be a browser, which
+            // only shows them.
+            let textEdit = URL(filePath: "/System/Applications/TextEdit.app")
+            NSWorkspace.shared.open([keyMapURL], withApplicationAt: textEdit, configuration: .init())
         } catch {
             outputProblem = error.localizedDescription
             refresh()
+        }
+    }
+
+    private func save(_ map: KeyMap) throws {
+        let folder = keyMapURL.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try map.json().write(to: keyMapURL)
+    }
+
+    /// Whether there is a gyro to match and a gamepad to match it with.
+    var canMatchGyro: Bool { isConnected && isGyroOn && output is GamepadOutput }
+
+    func matchGyro() {
+        guard let gamepad = output as? GamepadOutput, let map = attempt({ try loadKeyMap() }),
+              let match = attempt({ try GyroMatch(map) })
+        else { return refresh() }
+        let alert = NSAlert()
+        alert.messageText = "Match the gyro to your game?"
+        alert.informativeText = """
+            This makes the view turn as far as you turn the Joy-Con. After Start, go back to the game:
+
+            1. \(map.gyroButton.isEmpty ? "Press A." : "Hold \(map.gyroButton.uppercased()) until the end, and press A.")
+            2. The view creeps to the right. Press A as soon as you see it move.
+            3. The view spins. Press A each time the same object passes the middle, four times in all.
+
+            A short shake confirms each press. A long one means it's done. B stops it.
+            """
+        alert.addButton(withTitle: "Start")
+        alert.addButton(withTitle: "Cancel")
+        show(alert) { [weak self, weak gamepad] answer in
+            guard answer == .alertFirstButtonReturn else { return }
+            gamepad?.onMatch = { self?.follow($0) }
+            gamepad?.match = match
+        }
+    }
+
+    private func follow(_ progress: GyroMatch.Progress) {
+        switch progress {
+        case .running: break
+        case .step: central.play(.full, for: 0.12)
+        case .stopped: Log.write("gyro: matching stopped")
+        case .done(let map):
+            Log.write("gyro: matched, \(map.gyroSummary)")
+            _ = attempt { try save(map) }
+            startOutput()
+            central.play(.full, for: 0.8)
         }
     }
 

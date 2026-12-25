@@ -9,6 +9,14 @@ public enum GATT {
     public static let command = "649d4ac9-8eb7-4e6c-af44-1ea54fe5f005"
     public static let response = "c765a961-d9d8-4d36-a20a-5315b111836a"
 
+    /// Input report 0x07 or 0x08. Only its battery level is used.
+    public static func status(_ side: Side) -> String {
+        switch side {
+        case .left: "cc1bbbb5-7354-4d32-a716-a81cb241a32a"
+        case .right: "d5a9e01e-2ffc-4cca-b20c-8b67142bf442"
+        }
+    }
+
     public static func rumble(_ side: Side) -> String {
         switch side {
         case .left: "289326cb-a471-485d-a8f4-240c14f18241"

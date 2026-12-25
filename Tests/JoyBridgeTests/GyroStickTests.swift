@@ -1,78 +1,211 @@
 import XCTest
 @testable import JoyConKit
 
+/// A game that turns its view with the right stick.
+private struct Game {
+    var deadZone: Float = 0.25
+    var fullTurn: Float = 150
+    var view = SIMD2<Float>.zero
+
+    mutating func run(_ stick: SIMD2<Float>, for seconds: Float) {
+        let tilt = length(stick)
+        guard tilt > deadZone else { return }
+        view += stick / tilt * min(1, (tilt - deadZone) / (1 - deadZone)) * fullTurn * seconds
+    }
+}
+
+private func state(
+    _ rotation: SIMD3<Float> = .zero, thumb: SIMD2<Float> = .zero, holding left: Buttons = .zl, _ right: Buttons = []
+) -> GamepadState {
+    var state = GamepadState()
+    state.apply(JoyConInput(buttons: left, stick: .zero, batteryVolts: 4), from: .left)
+    state.apply(
+        JoyConInput(buttons: right, stick: thumb, batteryVolts: 4, acceleration: SIMD3(0, 0, 1), rotation: rotation),
+        from: .right
+    )
+    return state
+}
+
 final class GyroStickTests: XCTestCase {
-    private var gyro: GyroStick!
+    private var game = Game()
+    private var map = KeyMap.standard
+    private var now: TimeInterval = 0
 
-    override func setUpWithError() throws { gyro = try GyroStick(.standard) }
-
-    private func state(
-        _ rotation: SIMD3<Float>, stick: SIMD2<Float> = .zero, holding buttons: Buttons = .zl
-    ) -> GamepadState {
-        var state = GamepadState()
-        state.apply(JoyConInput(buttons: buttons, stick: .zero, batteryVolts: 4), from: .left)
-        state.apply(
-            JoyConInput(
-                buttons: [], stick: stick, batteryVolts: 4, acceleration: SIMD3(0, 0, 1), rotation: rotation
-            ),
-            from: .right
-        )
-        return state
+    override func setUp() {
+        map.gyroStickStart = game.deadZone
+        map.gyroStickFullTurn = game.fullTurn
     }
 
-    private func assertStick(_ stick: SIMD2<Float>, _ x: Float, _ y: Float, line: UInt = #line) {
-        XCTAssertEqual(stick.x, x, accuracy: 0.01, line: line)
-        XCTAssertEqual(stick.y, y, accuracy: 0.01, line: line)
+    /// Plays reports into the game a millisecond at a time, the way the app
+    /// does: once per report and once when the stick's move ends.
+    private func play(
+        _ rotations: [SIMD3<Float>], every gaps: [Int] = [30], thumb: SIMD2<Float> = .zero, holding left: Buttons = .zl
+    ) throws {
+        var gyro = try GyroStick(map)
+        for (index, rotation) in rotations.enumerated() {
+            // A little noise, as every real report has.
+            let current = state(rotation + SIMD3(0, 0, Float(index % 2) * 0.001), thumb: thumb, holding: left)
+            var stick = gyro.rightStick(current, now: now)
+            for _ in 0..<gaps[index % gaps.count] {
+                game.run(stick, for: 0.001)
+                now += 0.001
+                if let end = gyro.movesUntil, now >= end { stick = gyro.rightStick(current, now: now) }
+            }
+        }
     }
 
-    func testTurningPushesTheStick() {
-        assertStick(gyro.rightStick(state(SIMD3(0, 0, -90)), now: 0), 0.56, 0) // right
-        assertStick(gyro.rightStick(state(SIMD3(90, 0, 0)), now: 0.03), 0, 0.56) // up
-        assertStick(gyro.rightStick(state(SIMD3(0, 0, 400)), now: 0.06), -1, 0) // fast to the left
+    private func assertView(_ x: Float, _ y: Float, line: UInt = #line) {
+        XCTAssertEqual(game.view.x, x, accuracy: 2, line: line)
+        XCTAssertEqual(game.view.y, y, accuracy: 2, line: line)
     }
 
-    func testAddsToTheThumb() {
-        // 0.34 is a quarter of the way past the start, and the turn adds half.
-        assertStick(gyro.rightStick(state(SIMD3(0, 0, -90), stick: SIMD2(0.34, 0)), now: 0), 0.78, 0)
+    private let still = [SIMD3<Float>](repeating: .zero, count: 40)
+
+    private func turns(_ rotation: SIMD3<Float>, reports: Int) -> [SIMD3<Float>] {
+        [.zero] + [SIMD3<Float>](repeating: rotation, count: reports) + still
+    }
+
+    func testAQuarterTurnIsAQuarterTurn() throws {
+        try play(turns(SIMD3(0, 0, -100), reports: 30)) // 0.9 s to the right
+        assertView(90, 0)
+        try play(turns(SIMD3(-50, 0, 0), reports: 20)) // 0.6 s down
+        assertView(90, -30)
+    }
+
+    func testAFlickFasterThanTheGameStillArrives() throws {
+        try play(turns(SIMD3(0, 0, 500), reports: 6)) // 90 degrees left in 0.18 s
+        assertView(-90, 0)
+    }
+
+    func testASlowTurnArrives() throws {
+        try play(turns(SIMD3(0, 0, -4), reports: 100)) // 12 degrees in 3 s
+        assertView(12, 0)
+    }
+
+    func testUnevenReportsArrive() throws {
+        try play(turns(SIMD3(0, 0, -100), reports: 30), every: [5, 55, 30, 10, 50])
+        assertView(90, 0)
+    }
+
+    func testSensitivity() throws {
+        map.gyroStickSpeed = 2
+        try play(turns(SIMD3(0, 0, -50), reports: 30))
+        assertView(90, 0)
+    }
+
+    func testAddsToTheThumb() throws {
+        // Halfway through the part of the tilt that the game notices.
+        try play([SIMD3<Float>](repeating: .zero, count: 20), thumb: SIMD2(0.625, 0))
+        assertView(45, 0)
+        try play(turns(SIMD3(0, 0, -50), reports: 20).dropLast(40), thumb: SIMD2(0.625, 0))
+        assertView(45 + 47 + 30, 0)
     }
 
     func testOnlyWhileTheButtonIsHeld() throws {
-        let turning = state(SIMD3(0, 0, -90), stick: SIMD2(0.3, 0.2), holding: [])
-        assertStick(gyro.rightStick(turning, now: 0), 0.3, 0.2)
-
-        var map = KeyMap.standard
+        try play(turns(SIMD3(0, 0, -100), reports: 30), holding: [])
+        assertView(0, 0)
         map.gyroButton = ""
-        gyro = try GyroStick(map)
-        assertStick(gyro.rightStick(state(SIMD3(0, 0, -90), holding: []), now: 0), 0.56, 0)
-    }
-
-    func testAHandThatIsNearlyStillDoesNothing() {
-        assertStick(gyro.rightStick(state(SIMD3(0, 0, -1.4)), now: 0), 0, 0)
-        assertStick(gyro.rightStick(state(SIMD3(0, 0, -1.6)), now: 0.03), 0.02, 0)
-    }
-
-    func testLetsGoWhenReportsStop() {
-        let turning = state(SIMD3(0, 0, -90), stick: SIMD2(0.3, 0))
-        XCTAssertGreaterThan(gyro.rightStick(turning, now: 0).x, 0.5)
-        XCTAssertGreaterThan(gyro.rightStick(turning, now: 0.09).x, 0.5)
-        assertStick(gyro.rightStick(turning, now: 0.1), 0.3, 0)
-    }
-
-    func testSettings() throws {
-        var map = KeyMap.standard
-        map.gyroStickSpeed = 2
-        map.gyroStickStart = 0
-        gyro = try GyroStick(map)
-        assertStick(gyro.rightStick(state(SIMD3(0, 0, -45)), now: 0), 0.5, 0)
-
+        try play(turns(SIMD3(0, 0, -100), reports: 30), holding: [])
+        assertView(90, 0)
         map.gyroButton = "zz"
         XCTAssertThrowsError(try GyroStick(map))
     }
 
+    func testAHandThatIsNearlyStillDoesNothing() throws {
+        try play([SIMD3<Float>](repeating: SIMD3(0, 0, -1.4), count: 100))
+        XCTAssertEqual(game.view, .zero)
+    }
+
+    func testTheViewStopsWhenReportsDo() throws {
+        try play([.zero, SIMD3(0, 0, -100)], every: [30, 2000])
+        assertView(3, 0)
+    }
+
     func testTheReportCarriesTheNewStick() {
-        let state = state(.zero, stick: SIMD2(0.5, 0.5))
+        let state = state(thumb: SIMD2(0.5, 0.5))
         let report = [UInt8](XboxReport.encode(state, rightStick: SIMD2(1.2, 0)))
         XCTAssertEqual(Array(report[5..<9]), [0xFF, 0xFF, 0xFF, 0x7F])
         XCTAssertNotEqual(Array(report[5..<9]), Array([UInt8](XboxReport.encode(state))[5..<9]))
+    }
+}
+
+final class GyroMatchTests: XCTestCase {
+    /// Seconds between the stick moving and the player's press.
+    private let delay: Float = 0.4
+
+    /// Plays one frame every 30 ms and presses A when `press` says so.
+    private func run(
+        _ game: Game, stopAfter limit: TimeInterval = 90, press: (_ view: Float, _ time: TimeInterval) -> Bool
+    ) throws -> (progress: GyroMatch.Progress, view: Float) {
+        var match = try GyroMatch(.standard)
+        var game = game
+        var seen: [Float] = []
+        var now: TimeInterval = 100
+        while now < 100 + limit {
+            let late = Int(delay / 0.03)
+            let view = seen.count > late ? seen[seen.count - late] : 0
+            let (report, progress) = match.update(state(holding: [.zl, .l], press(view, now - 100) ? .a : []), now: now)
+            if progress != .running, progress != .step { return (progress, game.view.x) }
+            let bytes = [UInt8](report)
+            XCTAssertEqual(bytes[14] & 0x02, 0, "the game must not see A")
+            XCTAssertEqual(UInt16(bytes[9]) | UInt16(bytes[10]) << 8, 1023, "ZL stays held")
+            let stick = Float(UInt16(bytes[5]) | UInt16(bytes[6]) << 8) / 65535 * 2 - 1
+            game.run(SIMD2(stick, 0), for: 0.03)
+            seen.append(game.view.x)
+            now += 0.03
+        }
+        return (.running, game.view.x)
+    }
+
+    func testMeasuresTheGame() throws {
+        for game in [Game(), Game(deadZone: 0.12, fullTurn: 240), Game(deadZone: 0.3, fullTurn: 90)] {
+            var hasStarted = false, hasMoved = false
+            var nextPass: Float = 0
+            let (progress, _) = try run(game) { view, time in
+                if !hasStarted, time > 1 {
+                    hasStarted = true
+                    return true
+                }
+                if hasStarted, !hasMoved, view > 0.1 {
+                    hasMoved = true
+                    nextPass = 200
+                    return true
+                }
+                if hasMoved, view > nextPass {
+                    nextPass += 360
+                    return true
+                }
+                return false
+            }
+            guard case .done(let map) = progress else { return XCTFail("\(progress)") }
+            XCTAssertEqual(map.gyroStickStart, game.deadZone, accuracy: 0.03)
+            XCTAssertEqual(map.gyroStickFullTurn, game.fullTurn, accuracy: game.fullTurn * 0.03)
+            XCTAssertEqual(map.gyroSpeed, KeyMap.standard.gyroSpeed, "other settings stay")
+        }
+    }
+
+    func testNothingMovesBeforeItStarts() throws {
+        let (progress, view) = try run(Game(), stopAfter: 20) { _, _ in false }
+        XCTAssertEqual(progress, .running)
+        XCTAssertEqual(view, 0)
+    }
+
+    func testStopsByItself() throws {
+        XCTAssertEqual(try run(Game()) { _, time in time > 1 && time < 1.05 }.progress, .stopped, "nobody saw it move")
+        var match = try GyroMatch(.standard)
+        _ = match.update(state(), now: 0)
+        XCTAssertEqual(match.update(state(holding: .zl, .b), now: 1).progress, .stopped)
+        match = try GyroMatch(.standard)
+        _ = match.update(state(), now: 0)
+        XCTAssertEqual(match.update(GamepadState(), now: 1).progress, .stopped, "the right Joy-Con is gone")
+    }
+
+    func testTheResultSurvivesBeingSaved() throws {
+        var map = KeyMap.standard
+        map.gyroStickFullTurn = 212
+        XCTAssertEqual(try KeyMap.load(from: map.json()), map)
+        var old = try XCTUnwrap(JSONSerialization.jsonObject(with: map.json()) as? [String: Any])
+        old["gyroStickFullTurn"] = nil
+        XCTAssertEqual(try KeyMap.load(from: JSONSerialization.data(withJSONObject: old)).gyroStickFullTurn, 180)
     }
 }

@@ -8,7 +8,7 @@ final class JoyConCentral: NSObject {
     enum LinkState: Equatable {
         case searching
         case connecting
-        case connected(id: UUID, batteryPercent: Int?, reportsPerSecond: Int)
+        case connected(id: UUID, battery: String?, reportsPerSecond: Int)
     }
 
     /// Whether a Joy-Con may control the Mac.
@@ -27,7 +27,11 @@ final class JoyConCentral: NSObject {
         let startedAt = ProcessInfo.processInfo.systemUptime
         var command: CBCharacteristic?
         var rumble: CBCharacteristic?
-        var battery = BatteryGauge()
+        var battery = Battery()
+        /// Holds the battery level. Read now and then, because subscribing to
+        /// it would double what the Joy-Con sends.
+        var status: CBCharacteristic?
+        var statusReadAt: TimeInterval = 0
         var reports = 0
         var reportsPerSecond = 0
 
@@ -38,6 +42,7 @@ final class JoyConCentral: NSObject {
     }
 
     private static let setupLimit: TimeInterval = 15
+    private static let batteryInterval: TimeInterval = 60
 
     private var manager: CBCentralManager!
     private var links: [Side: Link] = [:] {
@@ -63,7 +68,7 @@ final class JoyConCentral: NSObject {
     func state(of side: Side) -> LinkState {
         guard let link = links[side] else { return .searching }
         guard link.session.isReady else { return .connecting }
-        return .connected(id: link.id, batteryPercent: link.battery.percent, reportsPerSecond: link.reportsPerSecond)
+        return .connected(id: link.id, battery: link.battery.summary, reportsPerSecond: link.reportsPerSecond)
     }
 
     /// Why Bluetooth can't be used, or nil when it can.
@@ -144,6 +149,9 @@ final class JoyConCentral: NSObject {
             } else if link.session.hasStalled {
                 Log.write("\(side): stopped sending input, reconnecting")
                 drop(link)
+            } else if link.session.isReady, now - link.statusReadAt >= Self.batteryInterval, let status = link.status {
+                link.statusReadAt = now
+                link.peripheral.readValue(for: status)
             }
         }
         guard now - lastRateUpdate >= 1 else { return }
@@ -262,7 +270,7 @@ extension JoyConCentral: CBPeripheralDelegate {
             Log.write("\(link.session.side): no controller service, \(error?.localizedDescription ?? "no error")")
             return drop(link)
         }
-        let wanted = [GATT.input, GATT.command, GATT.response, GATT.rumble(link.session.side)].map { CBUUID(string: $0) }
+        let wanted = [GATT.input, GATT.command, GATT.response, GATT.rumble(link.session.side), GATT.status(link.session.side)].map { CBUUID(string: $0) }
         peripheral.discoverCharacteristics(wanted, for: service)
     }
 
@@ -280,6 +288,7 @@ extension JoyConCentral: CBPeripheralDelegate {
         }
         link.command = command
         link.rumble = found[CBUUID(string: GATT.rumble(link.session.side))]
+        link.status = found[CBUUID(string: GATT.status(link.session.side))]
         if link.rumble == nil { Log.write("\(link.session.side): no vibration characteristic, rumble is off") }
         peripheral.setNotifyValue(true, for: input)
         peripheral.setNotifyValue(true, for: response)
@@ -297,12 +306,21 @@ extension JoyConCentral: CBPeripheralDelegate {
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
-        guard let link = link(for: peripheral), let data = characteristic.value else { return }
+        guard let link = link(for: peripheral) else { return }
+        if characteristic === link.status {
+            link.battery.update(status: characteristic.value ?? Data())
+            Log.write("""
+                \(link.session.side): battery level \(link.battery.level.map(String.init) ?? "unknown") of 9, \
+                \(link.battery.volts) V, \(error?.localizedDescription ?? "no error")
+                """)
+            return
+        }
+        guard let data = characteristic.value else { return }
         if characteristic.uuid == CBUUID(string: GATT.response) {
             link.session.receiveResponse(data)
         } else if let input = link.session.receiveInput(data) {
             link.reports += 1
-            link.battery.add(volts: input.batteryVolts)
+            link.battery.update(volts: input.batteryVolts)
             onInput(link.session.side, link.id, input)
         }
     }

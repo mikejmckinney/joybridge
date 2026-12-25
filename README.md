@@ -8,8 +8,8 @@ The Joy-Cons act as a keyboard and mouse. A build signed with a permission from
 Apple can present them as a gamepad (see [Gamepad output](#gamepad-output)).
 
 **Status:** on 25 December 2026 a pair of Joy-Cons connected to a MacBook Pro,
-worked as a mouse and as a gamepad, and aimed the pointer by gyro. Aiming the
-gamepad's stick by gyro and pairing without SYNC haven't been tried on real ones.
+worked as a mouse and as a gamepad, and aimed by gyro in both. Matching the gyro
+to a game and pairing without SYNC haven't been tried on real ones.
 The tests replay a recorded session between a right Joy-Con 2 and a Switch 2, and
 press real keys on macOS.
 
@@ -83,19 +83,33 @@ mouse.
 ## Gyro aiming
 
 Turn on **Gyro Aiming**, hold ZL and turn the right Joy-Con to aim. As a keyboard
-and mouse it moves the pointer. As a gamepad it pushes the right stick, because
-games don't read motion from an Xbox controller. The right stick still works, so
-you can turn with the stick and fine-tune with the gyro. ZL is also right click,
-or the left trigger, which is aim in many shooters.
+and mouse it moves the pointer. As a gamepad it turns the view with the right
+stick, because games don't read motion from an Xbox controller. The right stick
+still works, so you can turn with the stick and fine-tune with the gyro. ZL is
+also right click, or the left trigger, which is aim in many shooters.
 
-These settings are in `keymap.json`:
+### Match the gyro to a game
+
+Games turn at different speeds for the same stick tilt. **Match Gyro to Game…**
+measures yours, so that turning the Joy-Con 90 degrees turns the view 90 degrees.
+It takes about half a minute, and the menu item explains the steps. Do it again
+for another game, or after changing the stick sensitivity in this one.
+
+It can't be exact in every game. It measures turning sideways, and assumes that
+looking up and down is as fast and that twice the tilt turns twice as fast.
+
+### Settings
+
+**Edit Key Map…** opens `keymap.json` in TextEdit. Save it, then choose **Reload
+Key Map**.
 
 | Setting | Default | What it does |
 |---|---|---|
 | `gyroButton` | `"zl"` | The button to hold. `""` aims all the time. |
 | `gyroSpeed` | 30 | Points the pointer moves for each degree. |
-| `gyroStickSpeed` | 1 | How strongly turning pushes the stick. 2 aims twice as fast. |
-| `gyroStickStart` | 0.12 | The smallest push, from 0 to 1. Raise it if slow turns do nothing in a game, and lower it if the view jumps. |
+| `gyroStickSpeed` | 1 | Degrees the view turns for each degree of the Joy-Con. |
+| `gyroStickStart` | 0.12 | The stick tilt the game starts to notice. Matching sets it. |
+| `gyroStickFullTurn` | 180 | Degrees a second the game turns at full tilt. Matching sets it. |
 
 ## Reconnecting
 
@@ -189,8 +203,8 @@ connection step.
   sends. At 33, a press waits up to 30 ms for the next one. macOS chooses that
   rate and gives apps no way to raise it. A game streamed from the internet adds
   its own delay, so compare with a gamepad test page.
-- *The battery percentage looks wrong:* it is estimated from the voltage, so
-  treat it as a rough guide.
+- *The battery shows volts:* the Joy-Con hasn't given its battery level yet. The
+  log says why.
 - *Connected, but no key presses:* check the Accessibility switch above, and
   that **Pause** is off.
 

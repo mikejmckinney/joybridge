@@ -35,6 +35,10 @@ struct JoyBridgeMenu: View {
             Toggle("Mouse Mode", isOn: Binding(get: { bridge.isMouseModeOn }, set: bridge.setMouseMode))
         }
         Toggle("Gyro Aiming", isOn: Binding(get: { bridge.isGyroOn }, set: bridge.setGyro))
+        if bridge.outputKind == .gamepad {
+            Button("Match Gyro to Game…", action: bridge.matchGyro)
+                .disabled(!bridge.canMatchGyro)
+        }
         Toggle("Pause", isOn: Binding(get: { bridge.isPaused }, set: bridge.setPaused))
         Divider()
         Button("Edit Key Map…", action: bridge.editKeyMap)
@@ -60,9 +64,8 @@ struct JoyBridgeMenu: View {
             return "\(name): connecting"
         case .connected(let id, _, _) where !bridge.isApproved(id):
             return "\(name): waiting for you to allow it"
-        case .connected(_, let percent, let rate):
-            let battery = percent.map { ", battery about \($0)%" } ?? ""
-            return "\(name): connected\(battery), \(rate) updates/s"
+        case .connected(_, let battery, let rate):
+            return "\(name): connected\(battery.map { ", battery \($0)" } ?? ""), \(rate) updates/s"
         }
     }
 }

@@ -34,47 +34,90 @@ struct GyroTurn {
     }
 }
 
-/// Lets the gyro push the right stick of the gamepad, for games that only
-/// know sticks.
+/// Turns a game's view as far as the Joy-Con turns, using the right stick.
+///
+/// A stick sets how fast the view turns, not how far. So this keeps count of
+/// the degrees the view still owes, and tilts the stick until they are paid.
 public struct GyroStick {
-    /// Without a new report for this long, the stick lets go. Otherwise the
-    /// view would keep turning while Bluetooth stalls.
-    public static let lifetime: TimeInterval = 0.1
-    /// Degrees per second that push the stick all the way at speed 1.
-    private static let fullTurn: Float = 180
-    /// Slower turns than this are a hand that isn't perfectly still.
+    /// Seconds over which a turn is paid. A little longer than the 30 ms
+    /// between reports, so the view doesn't stop and start.
+    private static let spread: Float = 0.045
+    /// A turn counts for no longer than this when reports stop coming.
+    private static let longestGap: TimeInterval = 0.1
+    /// Slower turns, in degrees per second, are a hand that isn't quite still.
     private static let steadyBelow: Float = 1.5
+    /// Less than this many degrees isn't worth moving the stick for.
+    private static let smallestDebt: Float = 0.05
 
     private let button: Buttons
-    private let gain: Float
+    private let sensitivity: Float
     private let start: Float
+    private let fullTurn: Float
     private var turn = GyroTurn()
-    private var reportedAt: TimeInterval = 0
+    private var reportedAt: TimeInterval?
+    private var owed = SIMD2<Float>.zero
+    /// Degrees per second the stick asks for between these times.
+    private var pace = SIMD2<Float>.zero
+    private var pacedAt: TimeInterval = 0
+    /// When the stick has to be worked out again, or nil while it rests.
+    public private(set) var movesUntil: TimeInterval?
 
     public init(_ map: KeyMap) throws {
         button = try map.gyroHold()
-        gain = map.gyroStickSpeed / Self.fullTurn
+        sensitivity = map.gyroStickSpeed
         start = min(max(map.gyroStickStart, 0), 0.9)
+        fullTurn = max(map.gyroStickFullTurn, 1)
     }
 
     /// The right stick with the turn added while the gyro button is held.
     public mutating func rightStick(_ state: GamepadState, now: TimeInterval) -> SIMD2<Float> {
-        if turn.update(state.input(.right)) { reportedAt = now }
-        let stick = state.rightStick
-        let speed = length(turn.speed)
-        guard state.buttons.contains(button), speed > Self.steadyBelow, now - reportedAt < Self.lifetime
-        else { return stick }
+        let isNewReport = turn.update(state.input(.right))
+        let gap = min(now - (reportedAt ?? now), Self.longestGap)
+        if isNewReport { reportedAt = now }
+        guard state.buttons.contains(button) else {
+            owed = .zero
+            rest()
+            return state.rightStick
+        }
 
-        // Games ignore a small tilt, so the turn is added to the part of the
-        // tilt that they notice.
-        let tilt = length(stick)
-        let noticed = tilt > start ? stick / tilt * (tilt - start) / (1 - start) : .zero
-        let wanted = noticed + turn.speed * gain
-        let amount = length(wanted)
-        guard amount > 0 else { return .zero }
-        // Fades in, so a hand near the limit doesn't make the stick flicker.
-        let fade = tilt > start ? 1 : min(1, speed / Self.steadyBelow - 1)
-        return wanted / amount * min(1, start * fade + (1 - start) * amount)
+        if let movesUntil {
+            owed -= pace * Float(min(now, movesUntil) - pacedAt)
+            pacedAt = min(now, movesUntil)
+            if now >= movesUntil { rest() }
+        }
+        if isNewReport, length(turn.speed) > Self.steadyBelow {
+            owed += turn.speed * sensitivity * Float(gap)
+        }
+        // A new pace only with a new report. Changing it for the left Joy-Con's
+        // reports too would make the view pulse.
+        if isNewReport || movesUntil == nil { setPace(now: now) }
+        return tilt(from: state.rightStick)
+    }
+
+    private mutating func rest() {
+        pace = .zero
+        movesUntil = nil
+    }
+
+    private mutating func setPace(now: TimeInterval) {
+        let debt = length(owed)
+        guard debt >= Self.smallestDebt else { return rest() }
+        // A turn faster than the game allows is paid off afterwards.
+        let speed = min(debt / Self.spread, fullTurn)
+        pace = owed / debt * speed
+        pacedAt = now
+        movesUntil = now + TimeInterval(debt / speed)
+    }
+
+    /// Games ignore a small tilt, so the turn is added to the part of the
+    /// thumb's tilt that they notice.
+    private func tilt(from thumb: SIMD2<Float>) -> SIMD2<Float> {
+        guard pace != .zero else { return thumb }
+        let amount = length(thumb)
+        let noticed = amount > start ? thumb / amount * (amount - start) / (1 - start) : .zero
+        let wanted = noticed + pace / fullTurn
+        guard length(wanted) > 0 else { return .zero }
+        return wanted / length(wanted) * min(1, start + (1 - start) * length(wanted))
     }
 }
 
