@@ -4,6 +4,11 @@ import Foundation
 // Layouts here come from https://github.com/ndeadly/switch2_controller_research.
 
 public enum GATT {
+    /// A Switch 2 writes `fastReports` to this setting of the input it reads,
+    /// just before it turns that input on. What the value means isn't known.
+    public static let reportRate = "679d5510-5a24-4dee-9557-95df80486ecb"
+    public static let fastReports: [UInt8] = [0x85, 0x00]
+
     public static let service = "ab7de9be-89fe-49ad-828f-118f09df7fd0"
     public static let input = "ab7de9be-89fe-49ad-828f-118f09df7fd2"
     public static let command = "649d4ac9-8eb7-4e6c-af44-1ea54fe5f005"

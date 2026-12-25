@@ -24,6 +24,7 @@ final class JoyConCentral: NSObject {
         var id: UUID { peripheral.identifier }
         let startedAt = ProcessInfo.processInfo.systemUptime
         var command: CBCharacteristic?
+        var inputs: [CBCharacteristic] = []
         var rumble: CBCharacteristic?
         var battery = BatteryGauge()
         var reports = 0
@@ -43,6 +44,9 @@ final class JoyConCentral: NSObject {
     }
     private var activity: NSObjectProtocol?
     private var ignored: Set<UUID> = []
+    /// Joy-Cons that failed to connect once, which might be because of the
+    /// report rate setting. They connect without it from then on.
+    private var withoutFastReports: Set<UUID> = []
     private var lastRateUpdate = ProcessInfo.processInfo.systemUptime
 
     /// The address a Joy-Con paired with this Mac calls for. Read once
@@ -174,6 +178,7 @@ final class JoyConCentral: NSObject {
         let side = link.session.side
         guard links[side] === link else { return }
         links[side] = nil
+        if !link.session.isReady { withoutFastReports.insert(link.id) }
         // First, so held keys are released whatever cancelling leads to.
         onDisconnect(side)
         link.session.cancel()
@@ -278,8 +283,33 @@ extension JoyConCentral: CBPeripheralDelegate {
         link.command = command
         link.rumble = found[CBUUID(string: GATT.rumble(link.session.side))]
         if link.rumble == nil { Log.write("\(link.session.side): no vibration characteristic, rumble is off") }
-        peripheral.setNotifyValue(true, for: input)
-        peripheral.setNotifyValue(true, for: response)
+        link.inputs = [input, response]
+        if withoutFastReports.contains(link.id) {
+            startReports(link)
+        } else {
+            peripheral.discoverDescriptors(for: input)
+        }
+    }
+
+    func peripheral(
+        _ peripheral: CBPeripheral, didDiscoverDescriptorsFor characteristic: CBCharacteristic, error: Error?
+    ) {
+        guard let link = link(for: peripheral) else { return }
+        guard let setting = characteristic.descriptors?.first(where: { $0.uuid == CBUUID(string: GATT.reportRate) }) else {
+            Log.write("\(link.session.side): no report rate setting, \(error?.localizedDescription ?? "no error")")
+            return startReports(link)
+        }
+        peripheral.writeValue(Data(GATT.fastReports), for: setting)
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didWriteValueFor descriptor: CBDescriptor, error: Error?) {
+        guard let link = link(for: peripheral) else { return }
+        Log.write("\(link.session.side): report rate setting, \(error?.localizedDescription ?? "written")")
+        startReports(link)
+    }
+
+    private func startReports(_ link: Link) {
+        for input in link.inputs { link.peripheral.setNotifyValue(true, for: input) }
     }
 
     func peripheral(
