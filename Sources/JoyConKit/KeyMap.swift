@@ -101,6 +101,34 @@ public struct KeyMap: Codable, Equatable, Sendable {
         "the game notices a tilt of \(gyroStickStart) and turns \(gyroStickFullTurn) degrees a second"
     }
 
+    /// What each number may be. The settings window offers the same ranges.
+    public static let mouseSpeeds: ClosedRange<Float> = 100...4000
+    public static let scrollSpeeds: ClosedRange<Float> = 100...4000
+    public static let sensorSpeeds: ClosedRange<Float> = 0.1...3
+    public static let gyroSpeeds: ClosedRange<Float> = 5...100
+    public static let gyroStickSpeeds: ClosedRange<Float> = 0.25...4
+    public static let gyroStickStarts: ClosedRange<Float> = 0...0.6
+    public static let gyroStickFullTurns: ClosedRange<Float> = 30...1000
+
+    /// The same map with every number pulled into its range. Saved files and
+    /// typed numbers go through this, so a typo can't break the pointer.
+    public func withinLimits() -> KeyMap {
+        var map = self
+        func limit(_ number: WritableKeyPath<KeyMap, Float>, to range: ClosedRange<Float>) {
+            let value = map[keyPath: number]
+            map[keyPath: number] = value.isFinite
+                ? min(max(value, range.lowerBound), range.upperBound) : KeyMap.standard[keyPath: number]
+        }
+        limit(\.mouseSpeed, to: Self.mouseSpeeds)
+        limit(\.scrollSpeed, to: Self.scrollSpeeds)
+        limit(\.sensorSpeed, to: Self.sensorSpeeds)
+        limit(\.gyroSpeed, to: Self.gyroSpeeds)
+        limit(\.gyroStickSpeed, to: Self.gyroStickSpeeds)
+        limit(\.gyroStickStart, to: Self.gyroStickStarts)
+        limit(\.gyroStickFullTurn, to: Self.gyroStickFullTurns)
+        return map
+    }
+
     /// The button that turns the gyro on. Empty when it always is.
     func gyroHold() throws -> Buttons {
         gyroButton.isEmpty ? [] : try button(named: gyroButton)
@@ -108,7 +136,7 @@ public struct KeyMap: Codable, Equatable, Sendable {
 
     public static func load(from data: Data) throws -> KeyMap {
         do {
-            return try JSONDecoder().decode(KeyMap.self, from: data)
+            return try JSONDecoder().decode(KeyMap.self, from: data).withinLimits()
         } catch let DecodingError.dataCorrupted(context), let DecodingError.typeMismatch(_, context),
                 let DecodingError.keyNotFound(_, context), let DecodingError.valueNotFound(_, context) {
             let path = context.codingPath.map(\.stringValue).joined(separator: ".")

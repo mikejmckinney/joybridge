@@ -39,10 +39,10 @@ struct SettingsView: View {
                     Text(buttonLabel(name)).tag(name)
                 }
             }
-            NumberRow("Pointer speed", map.gyroSpeed, in: 5...100, step: 1)
-            NumberRow("Game view speed", map.gyroStickSpeed, in: 0.25...4, step: 0.05)
-            NumberRow("Tilt the game notices", map.gyroStickStart, in: 0...0.6, step: 0.01)
-            NumberRow("Game's top turning speed", map.gyroStickFullTurn, in: 30...720, step: 1)
+            NumberRow("Pointer speed", map.gyroSpeed, in: KeyMap.gyroSpeeds, step: 1)
+            NumberRow("Game view speed", map.gyroStickSpeed, in: KeyMap.gyroStickSpeeds, step: 0.05)
+            NumberRow("Tilt the game notices", map.gyroStickStart, in: KeyMap.gyroStickStarts, step: 0.01)
+            NumberRow("Game's top turning speed", map.gyroStickFullTurn, in: KeyMap.gyroStickFullTurns, step: 1)
             Button("Match Gyro to Game…", action: bridge.matchGyro)
                 .disabled(!bridge.canMatchGyro)
         } header: {
@@ -57,9 +57,9 @@ struct SettingsView: View {
 
     private var pointer: some View {
         Section("Pointer") {
-            NumberRow("Stick speed", map.mouseSpeed, in: 100...4000, step: 50)
-            NumberRow("Mouse mode speed", map.sensorSpeed, in: 0.1...3, step: 0.05)
-            NumberRow("Scrolling speed", map.scrollSpeed, in: 100...4000, step: 50)
+            NumberRow("Stick speed", map.mouseSpeed, in: KeyMap.mouseSpeeds, step: 50)
+            NumberRow("Mouse mode speed", map.sensorSpeed, in: KeyMap.sensorSpeeds, step: 0.05)
+            NumberRow("Scrolling speed", map.scrollSpeed, in: KeyMap.scrollSpeeds, step: 50)
         }
     }
 

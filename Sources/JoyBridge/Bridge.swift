@@ -100,7 +100,8 @@ final class Bridge: ObservableObject {
     }
 
     /// Saves a key map and starts using it.
-    func use(_ map: KeyMap) {
+    func use(_ newMap: KeyMap) {
+        let map = newMap.withinLimits()
         keyMap = map
         keyMapProblem = nil
         do {

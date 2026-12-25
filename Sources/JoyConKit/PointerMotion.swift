@@ -18,6 +18,8 @@ struct PointerMotion {
     /// never perfectly still.
     private static let gyroSteadyBelow: Float = 3
 
+    private static let longestMove: Float = 30000
+
     private let map: KeyMap
     private var stickVelocity = SIMD2<Float>.zero
     private var scrollVelocity = SIMD2<Float>.zero
@@ -104,7 +106,10 @@ struct PointerMotion {
     }
 
     private func takeWhole(_ owed: inout SIMD2<Float>) -> SIMD2<Float> {
-        let whole = owed.rounded(.towardZero)
+        // Far beyond any screen, and safe to turn into the integers macOS takes.
+        let whole = owed.rounded(.towardZero).clamped(
+            lowerBound: SIMD2(repeating: -Self.longestMove), upperBound: SIMD2(repeating: Self.longestMove)
+        )
         owed -= whole
         return whole
     }

@@ -58,6 +58,8 @@ public struct JoyConInput: Equatable, Sendable {
     var acceleration = SIMD3<Float>.zero
     /// Degrees per second around each axis.
     var rotation = SIMD3<Float>.zero
+    /// Different in every report, so two that read the same still count as two.
+    var counter: UInt32 = 0
 }
 
 extension JoyConInput {
@@ -67,6 +69,7 @@ extension JoyConInput {
     init?(report data: Data, side: Side, calibration: StickCalibration, rotationBias: SIMD3<Float> = .zero) {
         let bytes = [UInt8](data)
         guard bytes.count >= 0x3C else { return nil }
+        counter = littleEndian(bytes[0..<4])
         buttons = Buttons(rawValue: littleEndian(bytes[4..<8])).intersection(.on(side))
         let raw = unpackStick(side == .left ? bytes[0x0A..<0x0D] : bytes[0x0D..<0x10])
         stick = calibration.normalize(raw)

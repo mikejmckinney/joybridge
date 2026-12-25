@@ -15,12 +15,16 @@ private struct Game {
 }
 
 private func state(
-    _ rotation: SIMD3<Float> = .zero, thumb: SIMD2<Float> = .zero, holding left: Buttons = .zl, _ right: Buttons = []
+    _ rotation: SIMD3<Float> = .zero, thumb: SIMD2<Float> = .zero, holding left: Buttons = .zl, _ right: Buttons = [],
+    report: Int = 0
 ) -> GamepadState {
     var state = GamepadState()
     state.apply(JoyConInput(buttons: left, stick: .zero, batteryVolts: 4), from: .left)
     state.apply(
-        JoyConInput(buttons: right, stick: thumb, batteryVolts: 4, acceleration: SIMD3(0, 0, 1), rotation: rotation),
+        JoyConInput(
+            buttons: right, stick: thumb, batteryVolts: 4, acceleration: SIMD3(0, 0, 1), rotation: rotation,
+            counter: UInt32(report)
+        ),
         from: .right
     )
     return state
@@ -37,19 +41,22 @@ final class GyroStickTests: XCTestCase {
     }
 
     /// Plays reports into the game a millisecond at a time, the way the app
-    /// does: once per report and once when the stick's move ends.
+    /// does: once per report, once when the left Joy-Con reports in between,
+    /// and once when the stick's move ends.
     private func play(
         _ rotations: [SIMD3<Float>], every gaps: [Int] = [30], thumb: SIMD2<Float> = .zero, holding left: Buttons = .zl
     ) throws {
         var gyro = try GyroStick(map)
         for (index, rotation) in rotations.enumerated() {
-            // A little noise, as every real report has.
-            let current = state(rotation + SIMD3(0, 0, Float(index % 2) * 0.001), thumb: thumb, holding: left)
+            let current = state(rotation, thumb: thumb, holding: left, report: index + 1)
             var stick = gyro.rightStick(current, now: now)
-            for _ in 0..<gaps[index % gaps.count] {
+            let gap = gaps[index % gaps.count]
+            for millisecond in 0..<gap {
                 game.run(stick, for: 0.001)
                 now += 0.001
-                if let end = gyro.movesUntil, now >= end { stick = gyro.rightStick(current, now: now) }
+                let isLeftReport = millisecond == gap / 2
+                let isMoveOver = gyro.movesUntil.map { now >= $0 } == true
+                if isLeftReport || isMoveOver { stick = gyro.rightStick(current, now: now) }
             }
         }
     }
@@ -124,7 +131,7 @@ final class GyroStickTests: XCTestCase {
     func testTheViewStopsWhenTheRightJoyConIsGone() throws {
         var gyro = try GyroStick(map)
         _ = gyro.rightStick(state(), now: 0)
-        XCTAssertGreaterThan(gyro.rightStick(state(SIMD3(0, 0, -900)), now: 0.03).x, 0.9)
+        XCTAssertGreaterThan(gyro.rightStick(state(SIMD3(0, 0, -900), report: 1), now: 0.03).x, 0.9)
         var alone = state(SIMD3(0, 0, -900))
         alone.clear(.right)
         XCTAssertEqual(gyro.rightStick(alone, now: 0.04), .zero)

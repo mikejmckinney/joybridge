@@ -121,6 +121,42 @@ final class KeyMapListTests: XCTestCase {
     }
 }
 
+final class KeyMapLimitTests: XCTestCase {
+    private let numbers: [(name: String, path: WritableKeyPath<KeyMap, Float>, range: ClosedRange<Float>)] = [
+        ("mouseSpeed", \.mouseSpeed, KeyMap.mouseSpeeds), ("scrollSpeed", \.scrollSpeed, KeyMap.scrollSpeeds),
+        ("sensorSpeed", \.sensorSpeed, KeyMap.sensorSpeeds), ("gyroSpeed", \.gyroSpeed, KeyMap.gyroSpeeds),
+        ("gyroStickSpeed", \.gyroStickSpeed, KeyMap.gyroStickSpeeds),
+        ("gyroStickStart", \.gyroStickStart, KeyMap.gyroStickStarts),
+        ("gyroStickFullTurn", \.gyroStickFullTurn, KeyMap.gyroStickFullTurns),
+    ]
+
+    func testNumbersOutsideTheirRangeArePulledIn() throws {
+        XCTAssertEqual(KeyMap.standard.withinLimits(), .standard)
+        for (name, path, range) in numbers {
+            for (typed, kept) in [(1e12, range.upperBound), (-1e12, range.lowerBound)] as [(Float, Float)] {
+                var map = KeyMap.standard
+                map[keyPath: path] = typed
+                XCTAssertEqual(map.withinLimits()[keyPath: path], kept, name)
+                XCTAssertEqual(try KeyMap.load(from: map.json())[keyPath: path], kept, "\(name) from a file")
+            }
+            var map = KeyMap.standard
+            map[keyPath: path] = .nan
+            XCTAssertEqual(map.withinLimits(), .standard, name)
+        }
+    }
+
+    func testNoSpeedCanOverflowAMove() throws {
+        var map = KeyMap.standard
+        map.scrollSpeed = 1e12
+        map.mouseSpeed = 1e12
+        var mapper = try InputMapper(map, mouseMode: true)
+        _ = mapper.update(onDesk(stick: SIMD2(0, 1)))
+        XCTAssertEqual(mapper.advance(by: 0.1).scroll.y, 30000)
+        _ = mapper.update(onDesk(stick: SIMD2(1, 0), distance: 3000))
+        XCTAssertEqual(mapper.advance(by: 0.1).move.x, 30000)
+    }
+}
+
 final class MouseModeTests: XCTestCase {
     private var mapper: InputMapper!
 
@@ -221,7 +257,7 @@ final class MouseModeTests: XCTestCase {
 
 final class GyroTests: XCTestCase {
     private var mapper: InputMapper!
-    private var volts = 3.0
+    private var reports: UInt32 = 0
 
     override func setUpWithError() throws { mapper = try InputMapper(.standard, gyroAiming: true) }
 
@@ -233,9 +269,11 @@ final class GyroTests: XCTestCase {
         var state = GamepadState()
         state.apply(JoyConInput(buttons: buttons, stick: .zero, batteryVolts: 4), from: .left)
         for _ in 0..<40 {
-            volts += 0.001 // Makes each report a new one.
+            reports += 1
             state.apply(
-                JoyConInput(buttons: [], stick: .zero, batteryVolts: volts, acceleration: up, rotation: rotation),
+                JoyConInput(
+                    buttons: [], stick: .zero, batteryVolts: 4, acceleration: up, rotation: rotation, counter: reports
+                ),
                 from: .right
             )
             _ = mapper.update(state)
