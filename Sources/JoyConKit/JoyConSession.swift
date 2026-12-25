@@ -22,6 +22,9 @@ public final class JoyConSession {
     private static let features: UInt8 = 0x37
     private static let replyTimeout: TimeInterval = 1
     private static let maxAttempts = 3
+    /// Long enough to ride out a glitch. An unpaired Joy-Con needs SYNC again
+    /// after a disconnect, so giving up early would cost the user more.
+    private static let stallLimit: TimeInterval = 5
 
     private let clock: () -> TimeInterval
     private var calibration = StickCalibration.typical
@@ -29,6 +32,7 @@ public final class JoyConSession {
     private var current: Request?
     private var attempts = 0
     private var sentAt: TimeInterval = 0
+    private var lastInputAt: TimeInterval = 0
 
     public init(side: Side, clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
         self.side = side
@@ -47,6 +51,7 @@ public final class JoyConSession {
             self.enqueue(.setPlayerLEDs(0b0001)) { _ in }
             self.enqueue(.playConnectSample) { _ in }
             self.isReady = true
+            self.lastInputAt = self.clock()
             self.onReady()
         }
     }
@@ -87,7 +92,14 @@ public final class JoyConSession {
     /// Nil until setup is done, and for reports too short to decode.
     public func receiveInput(_ data: Data) -> JoyConInput? {
         guard isReady else { return nil }
-        return JoyConInput(report: data, side: side, calibration: calibration)
+        guard let input = JoyConInput(report: data, side: side, calibration: calibration) else { return nil }
+        lastInputAt = clock()
+        return input
+    }
+
+    /// The Joy-Con is still connected but stopped sending input.
+    public var hasStalled: Bool {
+        isReady && clock() - lastInputAt >= Self.stallLimit
     }
 
     /// Call a few times a second. Resends a command that got no reply.

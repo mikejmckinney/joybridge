@@ -76,6 +76,21 @@ final class SessionTests: XCTestCase {
         XCTAssertFalse(session.isReady)
     }
 
+    func testStalledInputIsNoticed() {
+        let session = session()
+        let joyCon = FakeJoyCon(session)
+        XCTAssertFalse(session.hasStalled, "nothing is expected before setup")
+        session.start()
+        now = 4
+        XCTAssertNotNil(session.receiveInput(report()))
+        now = 8.9
+        XCTAssertFalse(session.hasStalled)
+        XCTAssertNil(session.receiveInput(Data([1, 2, 3])), "too short to be a report")
+        now = 9
+        XCTAssertTrue(session.hasStalled)
+        _ = joyCon
+    }
+
     func testLateReplyDoesNotAnswerTheNextRead() {
         let session = session()
         let joyCon = FakeJoyCon(session)

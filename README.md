@@ -28,7 +28,10 @@ You need macOS 15 or later and Apple's command line tools
 2. Allow **Bluetooth** when macOS asks.
 3. Take the Joy-Cons off the console. Hold the SYNC button on each one until its
    lights run. The menu bar icon fills in once a Joy-Con is connected.
-4. The first time one connects, macOS asks for **Accessibility**. Turn JoyBridge
+4. JoyBridge asks before a new Joy-Con can control the Mac. Allow it if the one
+   in your hand just clicked twice. It is remembered until you choose **Forget
+   Joy-Cons**.
+5. The first time you allow one, macOS asks for **Accessibility**. Turn JoyBridge
    on in System Settings > Privacy & Security > Accessibility. Without it, macOS
    ignores the key presses.
 

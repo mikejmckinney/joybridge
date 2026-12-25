@@ -76,6 +76,84 @@ final class InputMapperTests: XCTestCase {
     }
 }
 
+/// Runs reports through the gate and the key map, the way the app does.
+final class InputGateTests: XCTestCase {
+    private let mine = UUID()
+    private let stranger = UUID()
+    private var gate = InputGate()
+    private var mapper: InputMapper!
+    private var current = GamepadState()
+
+    private let click = HostInput.mouse(.left)
+    private let w = HostInput.key(13)
+
+    override func setUpWithError() throws {
+        gate = InputGate(approved: [mine])
+        mapper = try InputMapper(.standard)
+        current = GamepadState()
+    }
+
+    private func report(
+        _ buttons: Buttons = [], stick: SIMD2<Float> = .zero, from joyCon: UUID, _ side: Side, at now: TimeInterval
+    ) -> [HostInputChange] {
+        let input = JoyConInput(buttons: buttons, stick: stick, batteryVolts: 4)
+        return pass(gate.receive(input, from: joyCon, side: side, now: now))
+    }
+
+    private func pass(_ state: GamepadState?) -> [HostInputChange] {
+        guard let state else { return [] }
+        current = state
+        return mapper.update(state)
+    }
+
+    func testUnknownJoyConDoesNothingUntilApproved() {
+        XCTAssertEqual(report(.zr, stick: SIMD2(1, 0), from: stranger, .right, at: 0), [])
+        XCTAssertEqual(mapper.pointerVelocity(current), .zero)
+
+        gate.approve(stranger)
+        XCTAssertEqual(report(.zr, from: stranger, .right, at: 0.1), [HostInputChange(input: click, isDown: true)])
+    }
+
+    func testUnknownJoyConCannotTakeAFreedSide() {
+        XCTAssertEqual(report(.zr, from: mine, .right, at: 0), [HostInputChange(input: click, isDown: true)])
+        XCTAssertEqual(pass(gate.disconnect(.right)), [HostInputChange(input: click, isDown: false)])
+        XCTAssertEqual(report(.zr, stick: SIMD2(1, 0), from: stranger, .right, at: 1), [])
+        XCTAssertEqual(mapper.pointerVelocity(current), .zero)
+    }
+
+    func testForgettingAppliesToTheNextReport() {
+        gate.forgetAll()
+        XCTAssertEqual(report(.zr, from: mine, .right, at: 0), [])
+    }
+
+    func testSilentSideLetsGoWhileTheOtherKeepsWorking() {
+        let left = UUID()
+        gate.approve(left)
+        XCTAssertEqual(
+            report(.zr, stick: SIMD2(1, 0), from: mine, .right, at: 0), [HostInputChange(input: click, isDown: true)]
+        )
+        XCTAssertGreaterThan(mapper.pointerVelocity(current).x, 0)
+
+        // The right one goes quiet. The left one pushes its stick up at 0.1 s.
+        var changes: [HostInputChange] = []
+        for step in 1...20 {
+            let now = Double(step) / 10
+            changes += report(stick: SIMD2(0, 1), from: left, .left, at: now)
+            changes += pass(gate.releaseSilent(now: now))
+        }
+        XCTAssertEqual(changes, [HostInputChange(input: w, isDown: true), HostInputChange(input: click, isDown: false)])
+        XCTAssertEqual(mapper.pointerVelocity(current), .zero)
+    }
+
+    func testSteadyReportsAreNotSilence() {
+        for step in 0..<20 {
+            let now = Double(step) / 10
+            _ = report(.zr, from: mine, .right, at: now)
+            XCTAssertNil(gate.releaseSilent(now: now + 0.05))
+        }
+    }
+}
+
 final class XboxReportTests: XCTestCase {
     func testLayout() {
         XCTAssertEqual([UInt8](XboxReport.encode(state())), bytes("01 ff7fff7fff7fff7f 0000 0000 00 00 00 00"))

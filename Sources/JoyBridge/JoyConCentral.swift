@@ -8,16 +8,20 @@ final class JoyConCentral: NSObject {
     enum LinkState: Equatable {
         case searching
         case connecting
-        case connected(volts: Double?, reportsPerSecond: Int)
+        case connected(id: UUID, volts: Double?, reportsPerSecond: Int)
     }
 
-    var onInput: (Side, JoyConInput) -> Void = { _, _ in }
+    var onReady: (Side, UUID) -> Void = { _, _ in }
+    var onInput: (Side, UUID, JoyConInput) -> Void = { _, _, _ in }
+    /// Runs four times a second.
+    var onTick: () -> Void = {}
     var onDisconnect: (Side) -> Void = { _ in }
     var onChange: () -> Void = {}
 
     private final class Link {
         let peripheral: CBPeripheral
         let session: JoyConSession
+        var id: UUID { peripheral.identifier }
         let startedAt = ProcessInfo.processInfo.systemUptime
         var command: CBCharacteristic?
         var rumble: CBCharacteristic?
@@ -35,6 +39,7 @@ final class JoyConCentral: NSObject {
 
     private var manager: CBCentralManager!
     private var links: [Side: Link] = [:]
+    private var ignored: Set<UUID> = []
     private var lastRateUpdate = ProcessInfo.processInfo.systemUptime
 
     /// The address a Joy-Con paired with this Mac calls for. Read once
@@ -53,7 +58,7 @@ final class JoyConCentral: NSObject {
     func state(of side: Side) -> LinkState {
         guard let link = links[side] else { return .searching }
         guard link.session.isReady else { return .connecting }
-        return .connected(volts: link.volts, reportsPerSecond: link.reportsPerSecond)
+        return .connected(id: link.id, volts: link.volts, reportsPerSecond: link.reportsPerSecond)
     }
 
     /// Why Bluetooth can't be used, or nil when it can.
@@ -66,10 +71,20 @@ final class JoyConCentral: NSObject {
         }
     }
 
-    /// Stores this Mac in every connected Joy-Con. Calls back with the sides
-    /// that took it.
-    func rememberThisMac(completion: @escaping (Set<Side>) -> Void) {
-        let ready = links.values.filter(\.session.isReady)
+    /// Disconnects a Joy-Con and leaves it alone until JoyBridge restarts.
+    func ignore(_ joyCon: UUID) {
+        ignored.insert(joyCon)
+        links.values.filter { $0.id == joyCon }.forEach(drop)
+    }
+
+    func disconnectAll() {
+        links.values.forEach(drop)
+    }
+
+    /// Stores this Mac in the connected Joy-Cons among `joyCons`. Calls back
+    /// with the sides that took it.
+    func rememberThisMac(in joyCons: Set<UUID>, completion: @escaping (Set<Side>) -> Void) {
+        let ready = links.values.filter { $0.session.isReady && joyCons.contains($0.id) }
         guard let macAddress, !ready.isEmpty else { return completion([]) }
         var pending = ready.count
         var stored: Set<Side> = []
@@ -113,11 +128,15 @@ final class JoyConCentral: NSObject {
     }
 
     private func tick() {
+        onTick()
         let now = ProcessInfo.processInfo.systemUptime
         for (side, link) in links {
             link.session.tick()
             if !link.session.isReady, now - link.startedAt > Self.setupLimit {
                 Log.write("\(side): setup took over \(Int(Self.setupLimit)) s, retrying")
+                drop(link)
+            } else if link.session.hasStalled {
+                Log.write("\(side): stopped sending input, reconnecting")
                 drop(link)
             }
         }
@@ -139,8 +158,7 @@ final class JoyConCentral: NSObject {
         let side = link.session.side
         guard links[side] === link else { return }
         links[side] = nil
-        // First, because cancelling can end in an alert that waits for the user
-        // while keys are still held down.
+        // First, so held keys are released whatever cancelling leads to.
         onDisconnect(side)
         link.session.cancel()
         onChange()
@@ -172,6 +190,7 @@ extension JoyConCentral: CBCentralManagerDelegate {
         guard let data = advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data,
               let advertisement = Advertisement(manufacturerData: data),
               links[advertisement.side] == nil,
+              !ignored.contains(peripheral.identifier),
               advertisement.isMeant(for: macAddress)
         else { return }
 
@@ -184,6 +203,7 @@ extension JoyConCentral: CBCentralManagerDelegate {
         }
         link.session.onReady = { [weak self] in
             Log.write("\(side): ready")
+            self?.onReady(side, peripheral.identifier)
             self?.onChange()
         }
         link.session.onFailure = { [weak self, weak link] in
@@ -264,7 +284,7 @@ extension JoyConCentral: CBPeripheralDelegate {
         } else if let input = link.session.receiveInput(data) {
             link.reports += 1
             link.volts = input.batteryVolts
-            onInput(link.session.side, input)
+            onInput(link.session.side, link.id, input)
         }
     }
 }

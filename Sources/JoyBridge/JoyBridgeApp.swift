@@ -39,6 +39,8 @@ struct JoyBridgeMenu: View {
             .disabled(!bridge.isConnected)
         Button("Reconnect Without SYNC…", action: bridge.rememberThisMac)
             .disabled(!bridge.isConnected)
+        Button("Forget Joy-Cons", action: bridge.forgetJoyCons)
+            .disabled(!bridge.hasApprovedJoyCons)
         Button("Show Log", action: bridge.showLog)
         Divider()
         Button("Quit JoyBridge") { NSApp.terminate(nil) }
@@ -52,7 +54,9 @@ struct JoyBridgeMenu: View {
             return "\(name): hold SYNC until the lights run"
         case .connecting:
             return "\(name): connecting"
-        case .connected(let volts, let rate):
+        case .connected(let id, _, _) where !bridge.isApproved(id):
+            return "\(name): waiting for you to allow it"
+        case .connected(_, let volts, let rate):
             let battery = volts.map { String(format: ", battery %.2f V", $0) } ?? ""
             return "\(name): connected, \(rate) updates/s\(battery)"
         }
