@@ -106,7 +106,9 @@ final class Bridge: ObservableObject {
             // Not the usual app for .json files. That can be a browser, which
             // only shows them.
             let textEdit = URL(filePath: "/System/Applications/TextEdit.app")
-            NSWorkspace.shared.open([keyMapURL], withApplicationAt: textEdit, configuration: .init())
+            NSWorkspace.shared.open(
+                [keyMapURL], withApplicationAt: textEdit, configuration: NSWorkspace.OpenConfiguration()
+            )
         } catch {
             outputProblem = error.localizedDescription
             refresh()
