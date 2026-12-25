@@ -107,27 +107,41 @@ it.
 
 macOS lets an app create a virtual gamepad only if it is signed with the
 `com.apple.developer.hid.virtual.device` entitlement. Being an administrator
-doesn't help, and there is
-[no development version](https://developer.apple.com/forums/thread/820708).
+doesn't help. A paid developer account can use it on its own registered Macs
+right away. Apple has to approve it before you give the app to anyone else.
 
-### Get the entitlement
+### Set it up for your own Mac
 
 1. Join the [Apple Developer Program](https://developer.apple.com/programs/enroll/).
    It has a yearly fee.
 2. In [Identifiers](https://developer.apple.com/account/resources/identifiers/list),
    add an App ID of type App with the explicit bundle ID
    `io.github.mikejmckinney.joybridge`. If that ID is taken, use your own and
-   change it in `Resources/Info.plist` too.
-3. Open that App ID, choose **Capability Requests**, find **HID Virtual Device**
-   and click **Request**. Only the
-   [Account Holder](https://developer.apple.com/help/account/capabilities/capability-requests)
-   can do this.
-4. Wait for Apple. The same tab shows the status. One developer
-   [waited over two months](https://developer.apple.com/forums/thread/845599)
-   without an answer.
-5. Once approved, turn on HID Virtual Device in the App ID's **Capabilities** tab.
-   Create a certificate and a macOS provisioning profile for the App ID, and
-   download both.
+   change it in `Resources/Info.plist` too. In its **Capabilities** tab, turn on
+   **HID Virtual Device (development)** and save.
+3. Create an Apple Development certificate. In Xcode, that is Settings >
+   Accounts > Manage Certificates > **+**.
+4. In [Devices](https://developer.apple.com/account/resources/devices/list),
+   register your Mac with the ID this prints:
+
+   ```sh
+   system_profiler SPHardwareDataType | grep "Provisioning UDID"
+   ```
+
+5. In [Profiles](https://developer.apple.com/account/resources/profiles/list),
+   generate a Mac app development profile with that App ID, certificate and
+   Mac, and download it.
+
+The signed app opens only on Macs listed in the profile.
+
+### Share it with other people
+
+This needs the full **HID Virtual Device** capability. Open the App ID, choose
+**Capability Requests** and click the **+** beside it. Only the
+[Account Holder](https://developer.apple.com/help/account/capabilities/capability-requests)
+can do this, and one developer
+[waited over two months](https://developer.apple.com/forums/thread/845599)
+without an answer.
 
 ### Build with it
 
