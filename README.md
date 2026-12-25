@@ -41,7 +41,7 @@ You need macOS 15 or later and Apple's command line tools
    Settings…** in the menu goes there. Without it, macOS ignores the key presses
    and refuses to create a gamepad.
 
-<img src="docs/menu.png" width="390" alt="The JoyBridge menu: a Bluetooth warning, the status of each Joy-Con, Mouse Mode, Gyro Aiming, Pause, Settings, Test Rumble, Reconnect Without SYNC, Forget Joy-Cons, Show Log and Quit.">
+<img src="docs/menu.png" width="390" alt="The JoyBridge menu: a Bluetooth warning, the status of each Joy-Con, Mouse Mode, Gyro Aiming, Pause, Settings, Input Tester, Test Rumble, Reconnect Without SYNC, Forget Joy-Cons, Show Log and Quit.">
 
 *The menu on a test Mac that has no Bluetooth, which the first line reports.*
 
