@@ -202,8 +202,8 @@ connection step.
   talking to a nearby console. Put the console to sleep and hold SYNC again.
 - *Buttons feel late:* the menu shows how many updates a second each Joy-Con
   sends. At 33, a press waits up to 30 ms for the next one. macOS chooses that
-  rate and gives apps no way to raise it. A game streamed from the internet adds
-  its own delay, so compare with a gamepad test page.
+  rate. JoyBridge asks for a faster one, which macOS may ignore. A game streamed
+  from the internet adds its own delay, so compare with a gamepad test page.
 - *The battery shows volts:* the Joy-Con hasn't given its battery level yet. The
   log says why.
 - *Connected, but no key presses:* check the Accessibility switch above, and

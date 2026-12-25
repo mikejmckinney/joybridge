@@ -27,8 +27,8 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460)
-        .frame(minHeight: 420, idealHeight: 640)
+        .frame(width: 500)
+        .frame(minHeight: 420)
     }
 
     private var gyro: some View {

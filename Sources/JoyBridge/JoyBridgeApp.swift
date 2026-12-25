@@ -16,6 +16,7 @@ struct JoyBridgeApp: App {
             SettingsView(bridge: bridge)
         }
         .windowResizability(.contentSize)
+        .defaultSize(width: 500, height: 700)
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
     }
