@@ -155,7 +155,8 @@ final class Bridge: ObservableObject {
         case .stopped: Log.write("gyro: matching stopped")
         case .done(let map):
             Log.write("gyro: matched, \(map.gyroSummary)")
-            _ = attempt { try save(map) }
+            // Without the long shake, because the old settings stay.
+            guard attempt({ try save(map) }) != nil else { return refresh() }
             startOutput()
             central.play(.full, for: 0.8)
         }

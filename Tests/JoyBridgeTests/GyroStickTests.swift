@@ -121,6 +121,16 @@ final class GyroStickTests: XCTestCase {
         assertView(3, 0)
     }
 
+    func testTheViewStopsWhenTheRightJoyConIsGone() throws {
+        var gyro = try GyroStick(map)
+        _ = gyro.rightStick(state(), now: 0)
+        XCTAssertGreaterThan(gyro.rightStick(state(SIMD3(0, 0, -900)), now: 0.03).x, 0.9)
+        var alone = state(SIMD3(0, 0, -900))
+        alone.clear(.right)
+        XCTAssertEqual(gyro.rightStick(alone, now: 0.04), .zero)
+        XCTAssertNil(gyro.movesUntil)
+    }
+
     func testTheReportCarriesTheNewStick() {
         let state = state(thumb: SIMD2(0.5, 0.5))
         let report = [UInt8](XboxReport.encode(state, rightStick: SIMD2(1.2, 0)))
@@ -192,6 +202,8 @@ final class GyroMatchTests: XCTestCase {
 
     func testStopsByItself() throws {
         XCTAssertEqual(try run(Game()) { _, time in time > 1 && time < 1.05 }.progress, .stopped, "nobody saw it move")
+        let onlySawItMove = try run(Game()) { _, time in (time > 1 && time < 1.05) || (time > 8 && time < 8.05) }
+        XCTAssertEqual(onlySawItMove.progress, .stopped, "nobody counted the passes")
         var match = try GyroMatch(.standard)
         _ = match.update(state(), now: 0)
         XCTAssertEqual(match.update(state(holding: .zl, .b), now: 1).progress, .stopped)

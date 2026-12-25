@@ -74,7 +74,9 @@ public struct GyroStick {
         let isNewReport = turn.update(state.input(.right))
         let gap = min(now - (reportedAt ?? now), Self.longestGap)
         if isNewReport { reportedAt = now }
-        guard state.buttons.contains(button) else {
+        // The gyro button can be on the left Joy-Con, and still held when the
+        // right one is gone.
+        guard state.buttons.contains(button), state.input(.right) != nil else {
             owed = .zero
             rest()
             return state.rightStick

@@ -19,7 +19,7 @@ public struct GyroMatch {
     private enum Phase {
         case waiting
         case creeping(since: TimeInterval)
-        case spinning(start: Float, passes: [TimeInterval])
+        case spinning(start: Float, since: TimeInterval, passes: [TimeInterval])
     }
 
     /// Slow, so that a late press changes little.
@@ -75,13 +75,12 @@ public struct GyroMatch {
             guard tilt < Self.largestStart else { return .stopped }
             guard press else { return .running }
             let start = Float(now - since - Self.pressDelay) * Self.tiltPerSecond
-            phase = .spinning(start: max(0, start), passes: [])
-        case .spinning(let start, let passes):
-            guard press else {
-                return now - (passes.first ?? now) > Self.longestSpin ? .stopped : .running
-            }
+            phase = .spinning(start: max(0, start), since: now, passes: [])
+        case .spinning(let start, let since, let passes):
+            guard now - since <= Self.longestSpin else { return .stopped }
+            guard press else { return .running }
             let passes = passes + [now]
-            phase = .spinning(start: start, passes: passes)
+            phase = .spinning(start: start, since: since, passes: passes)
             if passes.count > Self.turns {
                 var matched = map
                 matched.gyroStickStart = (start * 100).rounded() / 100
