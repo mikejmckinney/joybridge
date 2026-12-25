@@ -123,8 +123,9 @@ final class Bridge: ObservableObject {
             // The next change in the settings window writes over the file.
             let backup = keyMapURL.appendingPathExtension("bak")
             try? FileManager.default.removeItem(at: backup)
-            try? FileManager.default.copyItem(at: keyMapURL, to: backup)
-            keyMapProblem = "\(error.localizedDescription) Using the defaults. Your file is kept as keymap.json.bak."
+            let isKept = (try? FileManager.default.copyItem(at: keyMapURL, to: backup)) != nil
+            keyMapProblem = "\(error.localizedDescription) Using the defaults."
+                + (isKept ? " Your file is kept as keymap.json.bak." : "")
         }
     }
 
