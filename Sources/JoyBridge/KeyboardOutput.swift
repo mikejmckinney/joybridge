@@ -19,7 +19,7 @@ final class KeyboardOutput: Output {
     private let source = CGEventSource(stateID: .hidSystemState)
     private var mapper: InputMapper
     private var clicks = ClickCounter()
-    private var clickCount = 1
+    private var clickCounts: [MouseButton: Int] = [:]
     private var pointerTimer: Timer?
     private var pointerMovedAt: TimeInterval = 0
     private var pointerActiveAt: TimeInterval = 0
@@ -56,7 +56,7 @@ final class KeyboardOutput: Output {
             if change.isDown { heldMouseButtons.append(button) }
             let location = pointerTimer == nil ? Self.reportedPointer : pointer
             if change.isDown {
-                clickCount = clicks.press(
+                clickCounts[button] = clicks.press(
                     button, at: SIMD2(Float(location.x), Float(location.y)),
                     time: ProcessInfo.processInfo.systemUptime, interval: NSEvent.doubleClickInterval
                 )
@@ -123,7 +123,9 @@ final class KeyboardOutput: Output {
         let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: button.cgButton)
         event?.setIntegerValueField(.mouseEventDeltaX, value: Int64(delta.dx))
         event?.setIntegerValueField(.mouseEventDeltaY, value: Int64(delta.dy))
-        if type != .mouseMoved { event?.setIntegerValueField(.mouseEventClickState, value: Int64(clickCount)) }
+        if type != .mouseMoved {
+            event?.setIntegerValueField(.mouseEventClickState, value: Int64(clickCounts[button] ?? 1))
+        }
         event?.post(tap: .cghidEventTap)
     }
 

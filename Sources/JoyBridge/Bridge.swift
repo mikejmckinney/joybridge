@@ -31,6 +31,7 @@ final class Bridge: ObservableObject {
         Log.write("JoyBridge \(version), \(ProcessInfo.processInfo.operatingSystemVersionString)")
         let approved = UserDefaults.standard.stringArray(forKey: Self.approvedKey) ?? []
         gate = InputGate(approved: Set(approved.compactMap(UUID.init)))
+        central.isApproved = { [weak self] joyCon in self?.isApproved(joyCon) ?? false }
         central.onReady = { [weak self] side, joyCon in self?.askToApprove(joyCon, side: side) }
         central.onInput = { [weak self] side, joyCon, input in
             let now = ProcessInfo.processInfo.systemUptime

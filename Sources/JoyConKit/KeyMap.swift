@@ -152,7 +152,7 @@ public struct InputMapper {
     private static let touchDistance: UInt16 = 256
     private static let liftDistance: UInt16 = 1000
 
-    private let buttons: [(button: Buttons, input: HostInput)]
+    private let keys: [Buttons: HostInput]
     private let directions: [Direction]
     private let isMouseModeOn: Bool
     private let isGyroOn: Bool
@@ -161,13 +161,18 @@ public struct InputMapper {
     private var pointer: PointerMotion
     /// The Joy-Cons lying on a surface, in mouse mode.
     private var surfaces: Set<Side> = []
+    /// What each held button does, settled when it went down. Otherwise lifting
+    /// a Joy-Con off the desk would turn a held right click into a left one.
+    private var actions: [Buttons: HostInput?] = [:]
     private var held: Set<HostInput> = []
 
     /// - Parameters:
     ///   - mouseMode: lets a Joy-Con on a surface work as a mouse.
     ///   - gyroAiming: lets turning the right Joy-Con move the pointer.
     public init(_ map: KeyMap, mouseMode: Bool = false, gyroAiming: Bool = false) throws {
-        buttons = try map.buttons.map { (try button(named: $0), try hostInput(named: $1)) }
+        keys = try Dictionary(uniqueKeysWithValues: map.buttons.map {
+            (try button(named: $0), try hostInput(named: $1))
+        })
         directions = try Side.allCases.flatMap { side in
             let stick = map.stick(side)
             let tilts: [(String?, (SIMD2<Float>) -> Float)] = [
@@ -191,15 +196,16 @@ public struct InputMapper {
             isAiming: isGyroOn && !surfaces.contains(.right) && state.buttons.contains(gyroButton)
         )
 
-        var wanted: Set<HostInput> = []
-        var pressed = state.buttons
+        var clicks: [Buttons: HostInput] = [:]
         for side in surfaces {
-            for (button, click) in Self.clicks(side) where pressed.contains(button) {
-                pressed.remove(button)
-                wanted.insert(.mouse(click))
-            }
+            for (button, click) in Self.clicks(side) { clicks[button] = .mouse(click) }
         }
-        wanted.formUnion(buttons.filter { pressed.contains($0.button) }.map(\.input))
+        var newActions: [Buttons: HostInput?] = [:]
+        for button in buttonNames.values where state.buttons.contains(button) {
+            newActions[button] = .some(actions[button] ?? (clicks[button] ?? keys[button]))
+        }
+        actions = newActions
+        var wanted = Set(actions.values.compactMap { $0 })
         for direction in directions where !surfaces.contains(direction.side) {
             let threshold = held.contains(direction.input) ? Self.releaseTilt : Self.pressTilt
             if direction.tilt(state.stick(direction.side)) >= threshold { wanted.insert(direction.input) }
@@ -230,10 +236,10 @@ public struct InputMapper {
 
     /// The buttons under the fingers when a Joy-Con lies on its side, as on a
     /// Switch 2.
-    private static func clicks(_ side: Side) -> [(Buttons, MouseButton)] {
+    private static func clicks(_ side: Side) -> [Buttons: MouseButton] {
         switch side {
-        case .left: [(.l, .left), (.zl, .right), (.leftStick, .middle)]
-        case .right: [(.r, .left), (.zr, .right), (.rightStick, .middle)]
+        case .left: [.l: .left, .zl: .right, .leftStick: .middle]
+        case .right: [.r: .left, .zr: .right, .rightStick: .middle]
         }
     }
 }
