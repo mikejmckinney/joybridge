@@ -17,9 +17,10 @@ sign=(codesign --force --sign "${SIGN_IDENTITY:--}")
 swift build -c release --product JoyBridge
 products=$(swift build -c release --show-bin-path)
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks" "$app/Contents/Resources"
 cp "$products/JoyBridge" "$app/Contents/MacOS/"
 cp Resources/Info.plist "$app/Contents/"
+cp Resources/AppIcon.icns "$app/Contents/Resources/"
 if [[ -n "${RELEASE_BUILD:-}" ]]; then
   feed=${UPDATE_FEED:-https://github.com/mikejmckinney/joycon2-mac/releases/latest/download/appcast.xml}
   /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $RELEASE_BUILD" \
