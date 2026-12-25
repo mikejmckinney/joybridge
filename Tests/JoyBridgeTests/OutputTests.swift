@@ -149,6 +149,28 @@ final class MouseModeTests: XCTestCase {
         XCTAssertTrue(lifted.contains(HostInputChange(input: .mouse(.right), isDown: false)))
     }
 
+    func testAHeldButtonKeepsItsMeaning() {
+        let click = { HostInputChange(input: .mouse($0), isDown: $1) }
+        XCTAssertEqual(mapper.update(onDesk(.zr)), [click(.right, true)])
+        XCTAssertEqual(mapper.update(onDesk(.zr, distance: 3000)), [], "lifted, still held")
+        XCTAssertEqual(mapper.update(onDesk(.zr)), [], "put down, still held")
+        XCTAssertEqual(mapper.update(onDesk(distance: 3000)), [click(.right, false)])
+
+        XCTAssertEqual(mapper.update(onDesk(.zr, distance: 3000)), [click(.left, true)], "pressed in the air")
+        XCTAssertEqual(mapper.update(onDesk(.zr)), [])
+        XCTAssertEqual(mapper.update(onDesk()), [click(.left, false)])
+    }
+
+    func testAButtonWithNoKeyDoesNotClickWhenPutDown() throws {
+        var map = KeyMap.standard
+        map.buttons["zr"] = nil
+        mapper = try InputMapper(map, mouseMode: true)
+        XCTAssertEqual(mapper.update(onDesk(.zr, distance: 3000)), [])
+        XCTAssertEqual(mapper.update(onDesk(.zr)), [], "held since before it was a mouse")
+        XCTAssertEqual(mapper.update(onDesk()), [])
+        XCTAssertEqual(mapper.update(onDesk(.zr)), [HostInputChange(input: .mouse(.right), isDown: true)])
+    }
+
     func testStickScrollsInsteadOfMoving() {
         _ = mapper.update(onDesk(stick: SIMD2(0, 1)))
         let step = mapper.advance(by: 0.1)

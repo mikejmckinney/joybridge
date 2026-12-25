@@ -13,8 +13,8 @@ public struct BatteryGauge {
 
     public init() {}
 
-    /// Averages over roughly half a minute, because rumble pulls the voltage
-    /// down for as long as it plays.
+    /// Averages over the last thousand reports or so, because rumble pulls the
+    /// voltage down for as long as it plays. That is half a minute at 33 a second.
     public mutating func add(volts new: Double) {
         guard new > 0 else { return }
         volts = volts.map { $0 + (new - $0) * 0.001 } ?? new

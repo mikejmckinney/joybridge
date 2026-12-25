@@ -11,6 +11,8 @@ final class JoyConCentral: NSObject {
         case connected(id: UUID, batteryPercent: Int?, reportsPerSecond: Int)
     }
 
+    /// Whether a Joy-Con may control the Mac.
+    var isApproved: (UUID) -> Bool = { _ in false }
     var onReady: (Side, UUID) -> Void = { _, _ in }
     var onInput: (Side, UUID, JoyConInput) -> Void = { _, _, _ in }
     /// Runs four times a second.
@@ -101,7 +103,8 @@ final class JoyConCentral: NSObject {
         }
     }
 
-    /// Shakes every connected Joy-Con, replacing any rumble still playing.
+    /// Shakes the Joy-Cons that may control the Mac, replacing any rumble still
+    /// playing.
     func play(_ rumble: Rumble, for duration: TimeInterval) {
         rumblePlayer.play(rumble, for: duration, now: ProcessInfo.processInfo.systemUptime)
         guard rumbleTimer == nil else { return }
@@ -116,7 +119,7 @@ final class JoyConCentral: NSObject {
             rumbleTimer = nil
             return
         }
-        for link in links.values where link.session.isReady {
+        for link in links.values where link.session.isReady && isApproved(link.id) {
             guard let rumble = link.rumble else { continue }
             link.peripheral.writeValue(Data(packet), for: rumble, type: .withoutResponse)
         }
