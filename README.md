@@ -41,7 +41,7 @@ You need macOS 15 or later and Apple's command line tools
    Settings…** in the menu goes there. Without it, macOS ignores the key presses
    and refuses to create a gamepad.
 
-<img src="docs/menu.png" width="390" alt="The JoyBridge menu: a Bluetooth warning, the status of each Joy-Con, Mouse Mode, Gyro Aiming, Pause, Settings, Test Rumble, Reconnect Without SYNC, Forget Joy-Cons, Show Log and Quit.">
+<img src="docs/menu.png" width="390" alt="The JoyBridge menu: a Bluetooth warning, the status of each Joy-Con, Mouse Mode, Gyro Aiming, Pause, Settings, Input Tester, Test Rumble, Reconnect Without SYNC, Forget Joy-Cons, Show Log and Quit.">
 
 *The menu on a test Mac that has no Bluetooth, which the first line reports.*
 
@@ -230,8 +230,18 @@ works only with the keyboard and mouse output.
 
 ## Troubleshooting
 
-**Show Log** in the menu opens `~/Library/Logs/JoyBridge.log`, which lists each
-connection step.
+**Input Tester…** in the menu shows every button, the stick, the gyro and the mouse
+sensor of each Joy-Con live, and can shake them one at a time. Turn on **Pause**
+there to keep test presses from doing anything on your Mac.
+
+The tester shows what reaches JoyBridge. **Open Gamepad Test Page…** opens
+[hardwaretester.com](https://hardwaretester.com/gamepad), which shows what games
+get. If a press shows in the tester but not on that page, check that Pause is off,
+a gamepad mode is chosen in the menu, and JoyBridge is on under Accessibility.
+
+<img src="docs/tester.png" width="440" alt="The input tester: a dial for each stick, the buttons with the pressed ones in color, and the turning speed.">
+
+**Show Log** opens `~/Library/Logs/JoyBridge.log`, which lists each connection step.
 
 - *"hold SYNC until the lights run" never changes:* the Joy-Con may still be
   talking to a nearby console. Put the console to sleep and hold SYNC again.

@@ -82,6 +82,10 @@ public struct KeyMap: Codable, Equatable, Sendable {
         return names.filter { buttonNames[$0].map(Buttons.on(side).contains) == true }
     }
 
+    static func names(of buttons: Buttons) -> Set<String> {
+        Set(buttonNames.filter { buttons.contains($0.value) }.keys)
+    }
+
     /// The names of everything a button can press, in groups.
     public static let keyGroups = [
         ["leftmouse", "rightmouse", "middlemouse"],
@@ -222,7 +226,7 @@ public struct InputMapper {
     private static let releaseTilt: Float = 0.3
     /// A Joy-Con becomes a mouse closer than the first distance and stops
     /// being one beyond the second.
-    private static let touchDistance: UInt16 = 256
+    static let touchDistance: UInt16 = 256
     private static let liftDistance: UInt16 = 1000
 
     private let keys: [Buttons: HostInput]

@@ -19,9 +19,16 @@ struct JoyBridgeApp: App {
         .defaultSize(width: 500, height: 700)
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
+        Window("JoyBridge Input Tester", id: Self.tester) {
+            TesterView(bridge: bridge, monitor: bridge.monitor)
+        }
+        .windowResizability(.contentSize)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
     }
 
     static let settings = "settings"
+    static let tester = "tester"
 }
 
 struct JoyBridgeMenu: View {
@@ -32,7 +39,7 @@ struct JoyBridgeMenu: View {
         if let problem = bridge.problem { Text(problem) }
         if !bridge.isAllowed { Button("Open Accessibility Settings…", action: SettingsPage.accessibility.open) }
         ForEach(Side.allCases, id: \.self) { side in
-            Text(describe(side))
+            Text(bridge.summary(of: side))
         }
         Divider()
         if GamepadOutput.isEntitled {
@@ -62,7 +69,11 @@ struct JoyBridgeMenu: View {
             NSApp.activate()
         }
         .keyboardShortcut(",")
-        Button("Test Rumble", action: bridge.testRumble)
+        Button("Input Tester…") {
+            openWindow(id: JoyBridgeApp.tester)
+            NSApp.activate()
+        }
+        Button("Test Rumble") { bridge.testRumble() }
             .disabled(!bridge.isConnected)
         Button("Reconnect Without SYNC…", action: bridge.rememberThisMac)
             .disabled(!bridge.isConnected)
@@ -75,19 +86,5 @@ struct JoyBridgeMenu: View {
         }
         Button("Quit JoyBridge") { NSApp.terminate(nil) }
             .keyboardShortcut("q")
-    }
-
-    private func describe(_ side: Side) -> String {
-        let name = side == .left ? "Left Joy-Con" : "Right Joy-Con"
-        switch bridge.links[side] ?? .searching {
-        case .searching:
-            return "\(name): hold SYNC until the lights run"
-        case .connecting:
-            return "\(name): connecting"
-        case .connected(let id, _, _) where !bridge.isApproved(id):
-            return "\(name): waiting for you to allow it"
-        case .connected(_, let battery, let rate):
-            return "\(name): connected\(battery.map { ", battery \($0)" } ?? ""), \(rate) updates/s"
-        }
     }
 }
