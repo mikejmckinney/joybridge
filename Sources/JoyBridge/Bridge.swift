@@ -13,6 +13,7 @@ final class Bridge: ObservableObject {
     @Published private(set) var isPaused = false
     @Published private(set) var isMouseModeOn = UserDefaults.standard.bool(forKey: Bridge.mouseModeKey)
     @Published private(set) var isGyroOn = UserDefaults.standard.bool(forKey: Bridge.gyroKey)
+    @Published private(set) var keyMap = KeyMap.standard
 
     private let central = JoyConCentral()
     private static let approvedKey = "approvedJoyCons"
@@ -24,6 +25,7 @@ final class Bridge: ObservableObject {
     private var asking: Set<UUID> = []
     private var output: Output?
     private var outputProblem: String?
+    private var keyMapProblem: String?
     private var hasAskedForKeyboard = false
 
     init() {
@@ -47,6 +49,7 @@ final class Bridge: ObservableObject {
             self.output?.update(state)
         }
         central.onChange = { [weak self] in self?.refresh() }
+        loadKeyMap()
         startOutput()
         central.start()
         // Without this, quitting mid-press would leave a key held down.
@@ -95,38 +98,37 @@ final class Bridge: ObservableObject {
         startOutput()
     }
 
-    func reloadKeyMap() {
+    /// Saves a key map and starts using it.
+    func use(_ map: KeyMap) {
+        keyMap = map
+        keyMapProblem = nil
+        do {
+            let folder = keyMapURL.deletingLastPathComponent()
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try map.json().write(to: keyMapURL)
+        } catch {
+            Log.write("key map: \(error.localizedDescription)")
+            keyMapProblem = "The settings weren't saved. \(error.localizedDescription)"
+        }
         startOutput()
     }
 
-    /// Opens the key map in the user's editor, writing the default one first.
-    func editKeyMap() {
+    private func loadKeyMap() {
+        guard FileManager.default.fileExists(atPath: keyMapURL.path) else { return }
         do {
-            if !FileManager.default.fileExists(atPath: keyMapURL.path) { try save(.standard) }
-            // Not the usual app for .json files. That can be a browser, which
-            // only shows them.
-            let textEdit = URL(filePath: "/System/Applications/TextEdit.app")
-            NSWorkspace.shared.open(
-                [keyMapURL], withApplicationAt: textEdit, configuration: NSWorkspace.OpenConfiguration()
-            )
+            keyMap = try KeyMap.load(from: Data(contentsOf: keyMapURL))
         } catch {
-            outputProblem = error.localizedDescription
-            refresh()
+            Log.write("key map: \(error.localizedDescription)")
+            keyMapProblem = "\(error.localizedDescription) Using the defaults."
         }
-    }
-
-    private func save(_ map: KeyMap) throws {
-        let folder = keyMapURL.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try map.json().write(to: keyMapURL)
     }
 
     /// Whether there is a gyro to match and a gamepad to match it with.
     var canMatchGyro: Bool { isConnected && isGyroOn && output is GamepadOutput }
 
     func matchGyro() {
-        guard let gamepad = output as? GamepadOutput, let map = attempt({ try loadKeyMap() }),
-              let match = attempt({ try GyroMatch(map) })
+        let map = keyMap
+        guard let gamepad = output as? GamepadOutput, let match = attempt({ try GyroMatch(map) })
         else { return refresh() }
         let alert = NSAlert()
         alert.messageText = "Match the gyro to your game?"
@@ -155,9 +157,7 @@ final class Bridge: ObservableObject {
         case .stopped: Log.write("gyro: matching stopped")
         case .done(let map):
             Log.write("gyro: matched, \(map.gyroSummary)")
-            // Without the long shake, because the old settings stay.
-            guard attempt({ try save(map) }) != nil else { return refresh() }
-            startOutput()
+            use(map)
             central.play(.full, for: 0.8)
         }
     }
@@ -241,7 +241,7 @@ final class Bridge: ObservableObject {
         outputProblem = nil
         defer { refresh() }
         // A mistake in the key map leaves the gamepad working without the gyro.
-        let gyro = outputKind == .gamepad && isGyroOn ? attempt { try GyroStick(loadKeyMap()) } : nil
+        let gyro = outputKind == .gamepad && isGyroOn ? attempt { try GyroStick(keyMap) } : nil
         // Games would take a new gamepad for the old one being unplugged.
         if !isPaused, outputKind == .gamepad, let gamepad = output as? GamepadOutput {
             gamepad.gyro = gyro
@@ -254,7 +254,7 @@ final class Bridge: ObservableObject {
         guard !isPaused else { return }
         output = switch outputKind {
         case .keyboard:
-            attempt { try KeyboardOutput(loadKeyMap(), mouseMode: isMouseModeOn, gyroAiming: isGyroOn) }
+            attempt { try KeyboardOutput(keyMap, mouseMode: isMouseModeOn, gyroAiming: isGyroOn) }
         case .gamepad:
             attempt { try GamepadOutput(gyro: gyro, onRumble: central.play) }
         }
@@ -271,14 +271,9 @@ final class Bridge: ObservableObject {
         }
     }
 
-    private func loadKeyMap() throws -> KeyMap {
-        guard FileManager.default.fileExists(atPath: keyMapURL.path) else { return .standard }
-        return try KeyMap.load(from: Data(contentsOf: keyMapURL))
-    }
-
     private func refresh() {
         let newLinks = Dictionary(uniqueKeysWithValues: Side.allCases.map { ($0, central.state(of: $0)) })
-        let newProblem = central.problem ?? outputProblem ?? keyboardPermissionProblem
+        let newProblem = central.problem ?? keyMapProblem ?? outputProblem ?? keyboardPermissionProblem
         // Publishing an unchanged value would redraw an open menu every second.
         if newLinks != links { links = newLinks }
         if newProblem != problem { problem = newProblem }

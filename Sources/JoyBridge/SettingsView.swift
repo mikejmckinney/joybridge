@@ -1,0 +1,157 @@
+import JoyConKit
+import SwiftUI
+
+/// Edits the key map. Every change is saved and used at once.
+struct SettingsView: View {
+    @ObservedObject var bridge: Bridge
+    @State private var isAskingToRestore = false
+
+    private var map: Binding<KeyMap> { Binding(get: { bridge.keyMap }, set: bridge.use) }
+
+    var body: some View {
+        Form {
+            if let problem = bridge.problem {
+                Section { Label(problem, systemImage: "exclamationmark.triangle") }
+            }
+            gyro
+            pointer
+            stick("Left stick", map.leftStick)
+            stick("Right stick", map.rightStick)
+            buttons("Left Joy-Con", KeyMap.buttons(on: .left))
+            buttons("Right Joy-Con", KeyMap.buttons(on: .right))
+            Section {
+                Button("Restore Defaults…") { isAskingToRestore = true }
+                    .confirmationDialog("Restore all settings to their defaults?", isPresented: $isAskingToRestore) {
+                        Button("Restore Defaults", role: .destructive) { bridge.use(.standard) }
+                    }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 460)
+        .frame(minHeight: 420, idealHeight: 640)
+    }
+
+    private var gyro: some View {
+        Section {
+            Picker("Hold to aim", selection: map.gyroButton) {
+                Text("Nothing, always aim").tag("")
+                ForEach(KeyMap.buttons(on: .left) + KeyMap.buttons(on: .right), id: \.self) { name in
+                    Text(buttonLabel(name)).tag(name)
+                }
+            }
+            NumberRow("Pointer speed", map.gyroSpeed, in: 5...100, step: 1)
+            NumberRow("Game view speed", map.gyroStickSpeed, in: 0.25...4, step: 0.05)
+            NumberRow("Tilt the game notices", map.gyroStickStart, in: 0...0.6, step: 0.01)
+            NumberRow("Game's top turning speed", map.gyroStickFullTurn, in: 30...720, step: 1)
+            Button("Match Gyro to Game…", action: bridge.matchGyro)
+                .disabled(!bridge.canMatchGyro)
+        } header: {
+            Text("Gyro aiming")
+        } footer: {
+            Text("""
+                Matching measures the last two for your game. At a game view speed of 1, the view then turns \
+                as far as the Joy-Con does.
+                """)
+        }
+    }
+
+    private var pointer: some View {
+        Section("Pointer") {
+            NumberRow("Stick speed", map.mouseSpeed, in: 100...4000, step: 50)
+            NumberRow("Mouse mode speed", map.sensorSpeed, in: 0.1...3, step: 0.05)
+            NumberRow("Scrolling speed", map.scrollSpeed, in: 100...4000, step: 50)
+        }
+    }
+
+    private func stick(_ title: String, _ stick: Binding<KeyMap.Stick>) -> some View {
+        let movesPointer = Binding(get: { stick.wrappedValue.mouse == true }, set: { stick.wrappedValue.mouse = $0 })
+        return Section(title) {
+            Picker("Works as", selection: movesPointer) {
+                Text("Pointer").tag(true)
+                Text("Keys").tag(false)
+            }
+            if !movesPointer.wrappedValue {
+                KeyPicker("Up", stick.up)
+                KeyPicker("Down", stick.down)
+                KeyPicker("Left", stick.left)
+                KeyPicker("Right", stick.right)
+            }
+        }
+    }
+
+    private func buttons(_ title: String, _ names: [String]) -> some View {
+        Section(title) {
+            ForEach(names, id: \.self) { KeyPicker(buttonLabel($0), map.buttons[$0]) }
+        }
+    }
+}
+
+private struct KeyPicker: View {
+    private let title: String
+    @Binding private var key: String?
+
+    init(_ title: String, _ key: Binding<String?>) {
+        self.title = title
+        _key = key
+    }
+
+    var body: some View {
+        Picker(title, selection: $key) {
+            Text("Nothing").tag(String?.none)
+            ForEach(KeyMap.keyGroups, id: \.self) { names in
+                Divider()
+                ForEach(names, id: \.self) { Text(keyLabel($0)).tag(String?.some($0)) }
+            }
+        }
+    }
+}
+
+private struct NumberRow: View {
+    private let title: String
+    @Binding private var value: Float
+    private let range: ClosedRange<Float>
+    private let step: Float
+
+    init(_ title: String, _ value: Binding<Float>, in range: ClosedRange<Float>, step: Float) {
+        self.title = title
+        _value = value
+        self.range = range
+        self.step = step
+    }
+
+    var body: some View {
+        LabeledContent(title) {
+            HStack {
+                // The slider's own steps would draw a mark for each.
+                Slider(value: Binding(get: { value }, set: { value = ($0 / step).rounded() * step }), in: range)
+                    .labelsHidden()
+                    .accessibilityLabel(title)
+                TextField(title, value: $value, format: .number.precision(.fractionLength(0...2)))
+                    .labelsHidden()
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 60)
+            }
+            .frame(width: 230)
+        }
+    }
+}
+
+private func buttonLabel(_ name: String) -> String {
+    let labels = [
+        "leftStick": "Left stick press", "rightStick": "Right stick press",
+        "up": "Up", "down": "Down", "left": "Left", "right": "Right",
+        "plus": "Plus", "minus": "Minus", "home": "Home", "capture": "Capture", "c": "C (chat)",
+        "leftSL": "Left SL", "leftSR": "Left SR", "rightSL": "Right SL", "rightSR": "Right SR",
+    ]
+    return labels[name] ?? name.uppercased()
+}
+
+private func keyLabel(_ name: String) -> String {
+    let labels = [
+        "leftmouse": "Left click", "rightmouse": "Right click", "middlemouse": "Middle click",
+        "up": "Up arrow", "down": "Down arrow", "left": "Left arrow", "right": "Right arrow",
+        "rightcommand": "Right command", "rightshift": "Right shift",
+        "rightoption": "Right option", "rightcontrol": "Right control",
+    ]
+    return labels[name] ?? name.prefix(1).uppercased() + name.dropFirst()
+}

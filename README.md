@@ -57,10 +57,12 @@ from that list and add it again.
 | Left stick press | Shift | Right stick press | C |
 | Plus | Escape | Minus | Tab |
 
-**Edit Key Map…** in the menu opens `keymap.json`. Save it, then choose **Reload
-Key Map**. A misspelled button, key or setting shows up in the menu by name. Home,
-Capture, C, SL and SR have no default key but can be mapped: `home`, `capture`,
-`c`, `leftSL`, `leftSR`, `rightSL`, `rightSR`.
+**Settings…** in the menu changes any of these, and the pointer and gyro speeds.
+Changes apply at once. Home, Capture, C, SL and SR do nothing until you give them
+a key.
+
+The settings are kept in `~/Library/Application Support/JoyBridge/keymap.json`.
+JoyBridge reads that file when it starts.
 
 Some games read the keyboard hardware directly and won't see these presses.
 
@@ -76,7 +78,7 @@ slide it. Lift it and it is a controller again. Either Joy-Con works.
 | Middle click | Stick press | Stick press |
 | Scroll | Stick | Stick |
 
-Set the speed with `sensorSpeed` and `scrollSpeed` in `keymap.json`. A Joy-Con
+Set the speeds under **Pointer** in **Settings…**. A Joy-Con
 sends about 33 reports a second to a Mac, so it won't feel as sharp as a gaming
 mouse.
 
@@ -96,20 +98,8 @@ It takes about half a minute, and the menu item explains the steps. Do it again
 for another game, or after changing the stick sensitivity in this one.
 
 It can't be exact in every game. It measures turning sideways, and assumes that
-looking up and down is as fast and that twice the tilt turns twice as fast.
-
-### Settings
-
-**Edit Key Map…** opens `keymap.json` in TextEdit. Save it, then choose **Reload
-Key Map**.
-
-| Setting | Default | What it does |
-|---|---|---|
-| `gyroButton` | `"zl"` | The button to hold. `""` aims all the time. |
-| `gyroSpeed` | 30 | Points the pointer moves for each degree. |
-| `gyroStickSpeed` | 1 | Degrees the view turns for each degree of the Joy-Con. |
-| `gyroStickStart` | 0.12 | The stick tilt the game starts to notice. Matching sets it. |
-| `gyroStickFullTurn` | 180 | Degrees a second the game turns at full tilt. Matching sets it. |
+looking up and down is as fast and that twice the tilt turns twice as fast. For
+fine-tuning, change **Game view speed** in **Settings…**.
 
 ## Reconnecting
 

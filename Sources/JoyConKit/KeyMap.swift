@@ -18,33 +18,33 @@ public struct HostInputChange: Equatable, Sendable {
 /// The user's key map, as stored in `keymap.json`.
 public struct KeyMap: Codable, Equatable, Sendable {
     public struct Stick: Codable, Equatable, Sendable {
-        var up, down, left, right: String?
+        public var up, down, left, right: String?
         /// True moves the pointer instead of pressing keys.
-        var mouse: Bool?
+        public var mouse: Bool?
 
         private enum CodingKeys: String, CodingKey, CaseIterable {
             case up, down, left, right, mouse
         }
     }
 
-    var buttons: [String: String]
-    var leftStick: Stick
-    var rightStick: Stick
+    public var buttons: [String: String]
+    public var leftStick: Stick
+    public var rightStick: Stick
     /// Pointer speed at full stick tilt, in points per second.
-    var mouseSpeed: Float
+    public var mouseSpeed: Float
     /// Scrolling speed at full stick tilt in mouse mode, in points per second.
-    var scrollSpeed: Float
+    public var scrollSpeed: Float
     /// Points the pointer moves for each count of the mouse sensor.
-    var sensorSpeed: Float
+    public var sensorSpeed: Float
     /// Points the pointer moves for each degree the Joy-Con turns.
-    var gyroSpeed: Float
+    public var gyroSpeed: Float
     /// How far a game's view turns for each degree the Joy-Con turns, once the
     /// next two settings match the game.
-    var gyroStickSpeed: Float
+    public var gyroStickSpeed: Float
     /// The stick tilt that the game starts to notice, from 0 to 1.
-    var gyroStickStart: Float
+    public var gyroStickStart: Float
     /// Degrees per second the game turns with the stick all the way over.
-    var gyroStickFullTurn: Float
+    public var gyroStickFullTurn: Float
     /// Hold this button to aim with the gyro. Empty means always.
     public var gyroButton: String
 
@@ -71,6 +71,26 @@ public struct KeyMap: Codable, Equatable, Sendable {
         gyroStickFullTurn: 180,
         gyroButton: "zl"
     )
+
+    /// The names of the buttons on one Joy-Con, for a settings window.
+    public static func buttons(on side: Side) -> [String] {
+        let names = [
+            "up", "down", "left", "right", "a", "b", "x", "y", "l", "zl", "r", "zr",
+            "leftStick", "rightStick", "minus", "plus", "capture", "home", "c",
+            "leftSL", "leftSR", "rightSL", "rightSR",
+        ]
+        return names.filter { buttonNames[$0].map(Buttons.on(side).contains) == true }
+    }
+
+    /// The names of everything a button can press, in groups.
+    public static let keyGroups = [
+        ["leftmouse", "rightmouse", "middlemouse"],
+        ["return", "space", "escape", "tab", "delete", "up", "down", "left", "right"],
+        ["shift", "control", "option", "command", "rightshift", "rightcontrol", "rightoption", "rightcommand"],
+        "abcdefghijklmnopqrstuvwxyz".map(String.init),
+        "1234567890-=[];',./\\`".map(String.init),
+        (1...12).map { "f\($0)" },
+    ]
 
     func stick(_ side: Side) -> Stick {
         side == .left ? leftStick : rightStick

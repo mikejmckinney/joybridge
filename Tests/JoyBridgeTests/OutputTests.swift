@@ -101,6 +101,26 @@ private func onDesk(
     return state
 }
 
+final class KeyMapListTests: XCTestCase {
+    /// The settings window offers these lists, so a name the app doesn't know
+    /// would break the user's key map.
+    func testEveryOfferedNameWorks() throws {
+        var map = KeyMap.standard
+        for button in KeyMap.buttons(on: .left) + KeyMap.buttons(on: .right) {
+            map.buttons = [button: "a"]
+            map.gyroButton = button
+            XCTAssertNoThrow(try InputMapper(map), button)
+        }
+        for key in KeyMap.keyGroups.joined() {
+            map.buttons = ["a": key]
+            XCTAssertNoThrow(try InputMapper(map), key)
+        }
+        XCTAssertEqual(KeyMap.buttons(on: .left).count + KeyMap.buttons(on: .right).count, 23)
+        XCTAssertEqual(KeyMap.keyGroups.joined().count, Set(KeyMap.keyGroups.joined()).count)
+        XCTAssertEqual(KeyMap.keyGroups.joined().count, 79, "every key the app knows")
+    }
+}
+
 final class MouseModeTests: XCTestCase {
     private var mapper: InputMapper!
 

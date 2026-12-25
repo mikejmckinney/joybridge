@@ -12,11 +12,20 @@ struct JoyBridgeApp: App {
             Image(systemName: bridge.isConnected ? "gamecontroller.fill" : "gamecontroller")
                 .accessibilityLabel("JoyBridge")
         }
+        Window("JoyBridge Settings", id: Self.settings) {
+            SettingsView(bridge: bridge)
+        }
+        .windowResizability(.contentSize)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
     }
+
+    static let settings = "settings"
 }
 
 struct JoyBridgeMenu: View {
     @ObservedObject var bridge: Bridge
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         if let problem = bridge.problem { Text(problem) }
@@ -41,8 +50,11 @@ struct JoyBridgeMenu: View {
         }
         Toggle("Pause", isOn: Binding(get: { bridge.isPaused }, set: bridge.setPaused))
         Divider()
-        Button("Edit Key Map…", action: bridge.editKeyMap)
-        Button("Reload Key Map", action: bridge.reloadKeyMap)
+        Button("Settings…") {
+            openWindow(id: JoyBridgeApp.settings)
+            NSApp.activate()
+        }
+        .keyboardShortcut(",")
         Button("Test Rumble", action: bridge.testRumble)
             .disabled(!bridge.isConnected)
         Button("Reconnect Without SYNC…", action: bridge.rememberThisMac)
