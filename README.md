@@ -75,6 +75,8 @@ a key.
 The settings are kept in `~/Library/Application Support/JoyBridge/keymap.json`.
 JoyBridge reads that file when it starts.
 
+<img src="docs/settings.png" width="440" alt="The JoyBridge settings window: gyro aiming, pointer speeds and what the left stick does, each with a slider or a list.">
+
 Some games read the keyboard hardware directly and won't see these presses.
 
 ## Mouse mode
