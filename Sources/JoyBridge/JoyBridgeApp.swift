@@ -38,6 +38,7 @@ struct JoyBridgeMenu: View {
         if GamepadOutput.isEntitled {
             Picker("Joy-Cons act as", selection: Binding(get: { bridge.outputKind }, set: bridge.choose)) {
                 Text("Gamepad").tag(Bridge.OutputKind.gamepad)
+                Text("Two gamepads, for two players").tag(Bridge.OutputKind.twoGamepads)
                 Text("Keyboard and mouse").tag(Bridge.OutputKind.keyboard)
             }
             .pickerStyle(.inline)
@@ -45,7 +46,11 @@ struct JoyBridgeMenu: View {
         if bridge.outputKind == .keyboard {
             Toggle("Mouse Mode", isOn: Binding(get: { bridge.isMouseModeOn }, set: bridge.setMouseMode))
         }
-        Toggle("Gyro Aiming", isOn: Binding(get: { bridge.isGyroOn }, set: bridge.setGyro))
+        if bridge.outputKind == .twoGamepads {
+            Text("Hold each Joy-Con sideways, with SL and SR on top")
+        } else {
+            Toggle("Gyro Aiming", isOn: Binding(get: { bridge.isGyroOn }, set: bridge.setGyro))
+        }
         if bridge.outputKind == .gamepad {
             Button("Match Gyro to Game…", action: bridge.matchGyro)
                 .disabled(!bridge.canMatchGyro)

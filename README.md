@@ -1,4 +1,4 @@
-# joycon2-mac
+# JoyBridge
 
 <img src="Resources/AppIcon.svg" width="128" alt="The JoyBridge icon: a cream gamepad standing in water as a bridge, its grips the piers and cables running to both sides.">
 
@@ -23,8 +23,8 @@ You need macOS 15 or later and Apple's command line tools
 1. Build the app and move it to Applications:
 
    ```sh
-   git clone https://github.com/mikejmckinney/joycon2-mac
-   cd joycon2-mac
+   git clone https://github.com/mikejmckinney/joybridge
+   cd joybridge
    ./scripts/build-app.sh
    mv build/JoyBridge.app /Applications/
    open /Applications/JoyBridge.app
@@ -56,7 +56,7 @@ Settings > General > Login Items, where you can turn it off again.
 ## Updates
 
 Every change to the app that reaches `main` becomes a
-[release](https://github.com/mikejmckinney/joycon2-mac/releases), built and signed
+[release](https://github.com/mikejmckinney/joybridge/releases), built and signed
 by GitHub. A copy installed from a release checks for new ones every hour. It
 installs them by itself once no Joy-Con is connected. **Check for Updates…** in
 the menu does it right away.
@@ -121,6 +121,32 @@ for another game, or after changing the stick sensitivity in this one.
 It can't be exact in every game. It measures turning sideways, and assumes that
 looking up and down is as fast and that twice the tilt turns twice as fast. For
 fine-tuning, change **Game view speed** in **Settings…**.
+
+## Two players
+
+Choose **Two gamepads, for two players** in the menu, and each Joy-Con becomes a
+gamepad of its own. Hold it sideways with SL and SR on top. This needs the
+[gamepad output](#gamepad-output).
+
+| Xbox button | Left Joy-Con | Right Joy-Con |
+|---|---|---|
+| Left stick | Stick | Stick |
+| A (bottom) | Left | A |
+| B (right) | Down | X |
+| X (left) | Up | B |
+| Y (top) | Right | Y |
+| LB / RB | SL / SR | SL / SR |
+| LT / RT | L / ZL | R / ZR |
+| Menu | Minus | Plus |
+| View | Capture | C |
+| Xbox | | Home |
+
+Each game shakes only the Joy-Con of the player it means. One Joy-Con has no
+second stick or D-pad, so games that need them won't suit this. Gyro aiming is off.
+
+The game has to take two controllers. Xbox Cloud Gaming
+[doesn't](https://learn.microsoft.com/en-us/answers/questions/5859343/local-co-op-in-xcloud):
+it plays one person at a time.
 
 ## Reconnecting
 
@@ -199,8 +225,7 @@ motor.
 
 ## Not included
 
-NFC, using each Joy-Con sideways as its own controller, and passing motion to
-games. The gamepad output acts as an Xbox controller, which has no gyro. Mouse mode
+NFC, more than one pair of Joy-Cons, and passing motion to games. The gamepad output acts as an Xbox controller, which has no gyro. Mouse mode
 works only with the keyboard and mouse output.
 
 ## Troubleshooting
@@ -230,8 +255,8 @@ connection step.
 `swift test` runs the tests. The ones that press keys need the Accessibility
 permission for your terminal and are skipped without it.
 
-`Resources/AppIcon.svg` is the icon's source. `AppIcon.icns` holds it at each size,
-without the thin upright cables at 16 and 32 pixels.
+`Resources/AppIcon.svg` is the icon's source. `AppIcon.icns` holds it from 32 to
+1024 pixels, without the thin upright cables at 32.
 
 `Sources/JoyConKit` holds the protocol and mapping with no Mac frameworks.
 `Sources/JoyBridge` connects it to CoreBluetooth and to the outputs.

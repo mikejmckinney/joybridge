@@ -22,7 +22,7 @@ cp "$products/JoyBridge" "$app/Contents/MacOS/"
 cp Resources/Info.plist "$app/Contents/"
 cp Resources/AppIcon.icns "$app/Contents/Resources/"
 if [[ -n "${RELEASE_BUILD:-}" ]]; then
-  feed=${UPDATE_FEED:-https://github.com/mikejmckinney/joycon2-mac/releases/latest/download/appcast.xml}
+  feed=${UPDATE_FEED:-https://github.com/mikejmckinney/joybridge/releases/latest/download/appcast.xml}
   /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $RELEASE_BUILD" \
     -c "Set :CFBundleShortVersionString 0.1.$RELEASE_BUILD" \
     -c "Add :SUFeedURL string $feed" "$app/Contents/Info.plist"

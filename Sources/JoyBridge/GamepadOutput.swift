@@ -29,16 +29,21 @@ final class GamepadOutput: Output {
     }()
 
     /// - Parameters:
+    ///   - name: what games call it.
     ///   - gyro: aims with the right stick when set.
     ///   - onRumble: called on the main queue when a game wants the controller
     ///     to shake.
-    init(gyro: GyroStick?, onRumble: @escaping (Rumble, TimeInterval) -> Void) throws {
+    init(
+        name: String = "Joy-Con 2 (JoyBridge)", gyro: GyroStick?,
+        onRumble: @escaping (Rumble, TimeInterval) -> Void
+    ) throws {
         let properties = HIDVirtualDevice.Properties(
             descriptor: XboxReport.descriptor,
             vendorID: XboxReport.vendorID,
             productID: XboxReport.productID,
             transport: .bluetoothLowEnergy,
-            product: "Joy-Con 2 (JoyBridge)"
+            product: name,
+            serialNumber: name
         )
         guard let device = HIDVirtualDevice(properties: properties) else { throw GamepadNotAllowed() }
         self.device = device
@@ -81,6 +86,32 @@ final class GamepadOutput: Output {
         match = nil
         update(GamepadState())
         reports.finish()
+    }
+}
+
+/// Two gamepads, one for each Joy-Con held sideways, so two people can play.
+final class TwoPlayerOutput: Output {
+    private let left, right: GamepadOutput
+
+    /// The left one comes first, because games number players in that order.
+    init(onRumble: @escaping (Side, Rumble, TimeInterval) -> Void) throws {
+        left = try GamepadOutput(name: "Left Joy-Con 2 (JoyBridge)", gyro: nil) { onRumble(.left, $0, $1) }
+        do {
+            right = try GamepadOutput(name: "Right Joy-Con 2 (JoyBridge)", gyro: nil) { onRumble(.right, $0, $1) }
+        } catch {
+            left.stop()
+            throw error
+        }
+    }
+
+    func update(_ state: GamepadState) {
+        left.update(state.sideways(.left))
+        right.update(state.sideways(.right))
+    }
+
+    func stop() {
+        left.stop()
+        right.stop()
     }
 }
 

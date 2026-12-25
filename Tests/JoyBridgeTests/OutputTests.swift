@@ -121,6 +121,65 @@ final class KeyMapListTests: XCTestCase {
     }
 }
 
+final class SidewaysTests: XCTestCase {
+    private func held(_ side: Side, _ buttons: Buttons = [], stick: SIMD2<Float> = .zero) -> GamepadState {
+        var state = GamepadState()
+        state.apply(JoyConInput(buttons: buttons, stick: stick, batteryVolts: 4), from: side)
+        return state.sideways(side)
+    }
+
+    func testTheStickTurnsWithTheJoyCon() {
+        let up = SIMD2<Float>(0, 1), left = SIMD2<Float>(-1, 0)
+        // SL and SR are on the right edge of the left Joy-Con and on the left edge of the right one.
+        XCTAssertEqual(held(.left, stick: SIMD2(1, 0)).leftStick, up)
+        XCTAssertEqual(held(.right, stick: SIMD2(-1, 0)).leftStick, up)
+        // The left one lies with its top to the left, the right one with its top to the right.
+        XCTAssertEqual(held(.left, stick: SIMD2(0, 1)).leftStick, left)
+        XCTAssertEqual(held(.right, stick: SIMD2(0, -1)).leftStick, left)
+        XCTAssertEqual(held(.right, stick: SIMD2(0.5, 0.5)).rightStick, .zero)
+    }
+
+    /// What a game sees, in the Xbox controller's names.
+    func testEveryButtonGoesByItsPlaceInThatGrip() {
+        let xbox: [(name: String, byte: Int, bits: UInt8)] = [
+            ("A", 14, 0x01), ("B", 14, 0x02), ("X", 14, 0x08), ("Y", 14, 0x10), ("LB", 14, 0x40), ("RB", 14, 0x80),
+            ("View", 15, 0x04), ("Menu", 15, 0x08), ("Xbox", 15, 0x10), ("LS", 15, 0x20),
+            ("LT", 10, 0x03), ("RT", 12, 0x03),
+        ]
+        let expected: [(Side, [(Buttons, String)])] = [
+            (.left, [
+                (.left, "A"), (.down, "B"), (.up, "X"), (.right, "Y"), (.leftSL, "LB"), (.leftSR, "RB"),
+                (.l, "LT"), (.zl, "RT"), (.leftStick, "LS"), (.minus, "Menu"), (.capture, "View"),
+            ]),
+            (.right, [
+                (.a, "A"), (.x, "B"), (.b, "X"), (.y, "Y"), (.rightSL, "LB"), (.rightSR, "RB"),
+                (.r, "LT"), (.zr, "RT"), (.rightStick, "LS"), (.plus, "Menu"), (.c, "View"), (.home, "Xbox"),
+            ]),
+        ]
+        for (side, buttons) in expected {
+            XCTAssertEqual(buttons.reduce(into: Buttons()) { $0.formUnion($1.0) }, .on(side), "every button is listed")
+            for (button, name) in buttons {
+                let report = [UInt8](XboxReport.encode(held(side, button)))
+                let pressed = xbox.filter { report[$0.byte] & $0.bits != 0 }.map(\.name)
+                XCTAssertEqual(pressed, [name], "\(side) \(button)")
+                XCTAssertEqual(report[13], 0, "no d-pad")
+            }
+        }
+    }
+
+    func testEachPlayerHasOnlyTheirOwnJoyCon() {
+        var state = GamepadState()
+        state.apply(JoyConInput(buttons: .left, stick: .zero, batteryVolts: 4), from: .left)
+        state.apply(JoyConInput(buttons: .zr, stick: SIMD2(0, 1), batteryVolts: 4), from: .right)
+        XCTAssertEqual(state.sideways(.left).buttons, .b)
+        XCTAssertEqual(state.sideways(.left).leftStick, .zero)
+        XCTAssertEqual(state.sideways(.right).buttons, .zr)
+        state.clear(.right)
+        XCTAssertEqual(state.sideways(.right), GamepadState(), "a Joy-Con that left lets go of everything")
+        XCTAssertEqual(state.sideways(.left).buttons, .b)
+    }
+}
+
 final class KeyMapLimitTests: XCTestCase {
     private let numbers: [(name: String, path: WritableKeyPath<KeyMap, Float>, range: ClosedRange<Float>)] = [
         ("mouseSpeed", \.mouseSpeed, KeyMap.mouseSpeeds), ("scrollSpeed", \.scrollSpeed, KeyMap.scrollSpeeds),

@@ -52,7 +52,7 @@ cat >"$out/appcast.xml" <<XML
       <sparkle:version>$RELEASE_BUILD</sparkle:version>
       <sparkle:shortVersionString>$version</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
-      <enclosure url="${DOWNLOADS:-https://github.com/mikejmckinney/joycon2-mac/releases/download}/v$version/JoyBridge.zip" type="application/octet-stream" $signature/>
+      <enclosure url="${DOWNLOADS:-https://github.com/mikejmckinney/joybridge/releases/download}/v$version/JoyBridge.zip" type="application/octet-stream" $signature/>
     </item>
   </channel>
 </rss>

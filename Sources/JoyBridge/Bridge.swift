@@ -5,6 +5,8 @@ import JoyConKit
 final class Bridge: ObservableObject {
     enum OutputKind {
         case keyboard, gamepad
+        /// Each Joy-Con is a gamepad of its own.
+        case twoGamepads
     }
 
     @Published private(set) var links: [Side: JoyConCentral.LinkState] = [:]
@@ -257,6 +259,7 @@ final class Bridge: ObservableObject {
             gamepad.gyro = gyro
             return
         }
+        if !isPaused, outputKind == .twoGamepads, output is TwoPlayerOutput { return }
         output?.stop()
         output = nil
         // A game can't end its own rumble once its gamepad is gone.
@@ -268,7 +271,11 @@ final class Bridge: ObservableObject {
         case .keyboard:
             attempt { try KeyboardOutput(keyMap, mouseMode: isMouseModeOn, gyroAiming: isGyroOn) }
         case .gamepad:
-            attempt { try GamepadOutput(gyro: gyro, onRumble: central.play) }
+            attempt { try GamepadOutput(gyro: gyro) { [central] in central.play($0, for: $1) } }
+        case .twoGamepads:
+            attempt { try TwoPlayerOutput { [central] side, rumble, duration in
+                central.play(rumble, for: duration, on: [side])
+            } }
         }
     }
 
