@@ -131,20 +131,6 @@ final class JoyConCentral: NSObject {
         }
     }
 
-    /// macOS talks to a Joy-Con every 30 ms, which limits it to 33 updates a
-    /// second. This asks for less. Apple documents the request only for Macs
-    /// that act as the accessory, so check that it is still what we expect.
-    private func askForSpeed(_ peripheral: CBPeripheral) {
-        let request = NSSelectorFromString("setDesiredConnectionLatency:forPeripheral:")
-        guard let method = class_getInstanceMethod(CBCentralManager.self, request),
-              let encoding = method_getTypeEncoding(method), String(cString: encoding) == "v32@0:8q16@24"
-        else { return Log.write("this macOS has no request for a faster connection") }
-        typealias SetLatency = @convention(c) (CBCentralManager, Selector, Int, CBPeripheral) -> Void
-        let low = CBPeripheralManagerConnectionLatency.low.rawValue
-        unsafeBitCast(method_getImplementation(method), to: SetLatency.self)(manager, request, low, peripheral)
-        Log.write("asked for a faster connection")
-    }
-
     private func scan() {
         guard manager.state == .poweredOn else { return }
         guard links.count < Side.allCases.count else { return manager.stopScan() }
@@ -249,7 +235,6 @@ extension JoyConCentral: CBCentralManagerDelegate {
         }
         link.session.onReady = { [weak self] in
             Log.write("\(side): ready")
-            self?.askForSpeed(peripheral)
             self?.onReady(side, peripheral.identifier)
             self?.onChange()
         }

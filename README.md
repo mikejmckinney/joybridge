@@ -35,8 +35,9 @@ You need macOS 15 or later and Apple's command line tools
    in your hand just clicked twice. It is remembered until you choose **Forget
    Joy-Cons**.
 5. The first time you allow one, macOS asks for **Accessibility**. Turn JoyBridge
-   on in System Settings > Privacy & Security > Accessibility. Without it, macOS
-   ignores the key presses.
+   on in System Settings > Privacy & Security > Accessibility. **Open Accessibility
+   Settings…** in the menu goes there. Without it, macOS ignores the key presses
+   and refuses to create a gamepad.
 
 <img src="docs/menu.png" width="390" alt="The JoyBridge menu: a Bluetooth warning, the status of each Joy-Con, Mouse Mode, Gyro Aiming, Pause, Settings, Test Rumble, Reconnect Without SYNC, Forget Joy-Cons, Show Log and Quit.">
 
@@ -204,12 +205,13 @@ connection step.
   talking to a nearby console. Put the console to sleep and hold SYNC again.
 - *Buttons feel late:* the menu shows how many updates a second each Joy-Con
   sends. At 33, a press waits up to 30 ms for the next one. macOS chooses that
-  rate. JoyBridge asks for a faster one, which macOS may ignore. A game streamed
-  from the internet adds its own delay, so compare with a gamepad test page.
-- *The battery shows volts:* the Joy-Con hasn't given its battery level yet. The
-  log says why.
-- *Connected, but no key presses:* check the Accessibility switch above, and
-  that **Pause** is off.
+  rate, and asking it for a faster one made no difference. A game streamed from
+  the internet adds its own delay, so compare with a gamepad test page.
+- *The battery shows volts too:* the Joy-Con hasn't given its own battery level,
+  so the percentage is a rough guess from the voltage. The log says why.
+- *Connected, but no key presses or gamepad:* check the Accessibility switch
+  above, and that **Pause** is off. If the switch is on already, remove JoyBridge
+  from the list and add it again.
 
 ## Development
 

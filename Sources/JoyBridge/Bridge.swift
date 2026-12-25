@@ -14,6 +14,8 @@ final class Bridge: ObservableObject {
     @Published private(set) var isMouseModeOn = UserDefaults.standard.bool(forKey: Bridge.mouseModeKey)
     @Published private(set) var isGyroOn = UserDefaults.standard.bool(forKey: Bridge.gyroKey)
     @Published private(set) var keyMap = KeyMap.standard
+    /// Whether the user lets JoyBridge control the Mac. Nothing works without it.
+    @Published private(set) var isAllowed = Accessibility.isAllowed(askingUser: false)
 
     let updater = Updater.make()
     private let central = JoyConCentral()
@@ -27,13 +29,14 @@ final class Bridge: ObservableObject {
     private var output: Output?
     private var outputProblem: String?
     private var keyMapProblem: String?
-    private var hasAskedForKeyboard = false
+    private var hasAskedToBeAllowed = false
 
     init() {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] ?? "development build"
         Log.write("JoyBridge \(version), \(ProcessInfo.processInfo.operatingSystemVersionString)")
         let approved = UserDefaults.standard.stringArray(forKey: Self.approvedKey) ?? []
         gate = InputGate(approved: Set(approved.compactMap(UUID.init)))
+        logPermission()
         central.isApproved = { [weak self] joyCon in self?.isApproved(joyCon) ?? false }
         central.onReady = { [weak self] side, joyCon in self?.askToApprove(joyCon, side: side) }
         central.onInput = { [weak self] side, joyCon, input in
@@ -258,7 +261,9 @@ final class Bridge: ObservableObject {
         output = nil
         // A game can't end its own rumble once its gamepad is gone.
         central.play(.off, for: 0)
-        guard !isPaused else { return }
+        // macOS refuses to create a gamepad until the user allows JoyBridge.
+        // refresh() calls this again when they do.
+        guard !isPaused, isAllowed || outputKind == .keyboard else { return }
         output = switch outputKind {
         case .keyboard:
             attempt { try KeyboardOutput(keyMap, mouseMode: isMouseModeOn, gyroAiming: isGyroOn) }
@@ -279,21 +284,30 @@ final class Bridge: ObservableObject {
     }
 
     private func refresh() {
+        let isNowAllowed = Accessibility.isAllowed(askingUser: false)
+        if isNowAllowed != isAllowed {
+            isAllowed = isNowAllowed
+            logPermission()
+            if isAllowed, output == nil { return startOutput() }
+        }
         let newLinks = Dictionary(uniqueKeysWithValues: Side.allCases.map { ($0, central.state(of: $0)) })
-        let newProblem = central.problem ?? keyMapProblem ?? outputProblem ?? keyboardPermissionProblem
+        let newProblem = central.problem ?? keyMapProblem ?? permissionProblem ?? outputProblem
         // Publishing an unchanged value would redraw an open menu every second.
         if newLinks != links { links = newLinks }
         updater?.isIdle = newLinks.values.allSatisfy { $0 == .searching }
         if newProblem != problem { problem = newProblem }
         // Asked once a Joy-Con is there, so it doesn't cover the Bluetooth prompt.
-        if isConnected, outputKind == .keyboard, !hasAskedForKeyboard {
-            hasAskedForKeyboard = true
-            _ = KeyboardOutput.isAllowed(askingUser: true)
+        if isConnected, !isAllowed, !hasAskedToBeAllowed {
+            hasAskedToBeAllowed = true
+            _ = Accessibility.isAllowed(askingUser: true)
         }
     }
 
-    private var keyboardPermissionProblem: String? {
-        guard outputKind == .keyboard, !KeyboardOutput.isAllowed(askingUser: false) else { return nil }
-        return "Allow JoyBridge in System Settings > Privacy & Security > Accessibility."
+    private func logPermission() {
+        Log.write("control of this Mac: \(isAllowed ? "allowed" : "not allowed")")
+    }
+
+    private var permissionProblem: String? {
+        isAllowed ? nil : "Allow JoyBridge in System Settings > Privacy & Security > Accessibility."
     }
 }
