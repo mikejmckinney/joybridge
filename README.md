@@ -35,7 +35,7 @@ You need macOS 15 or later and Apple's command line tools
    on in System Settings > Privacy & Security > Accessibility. Without it, macOS
    ignores the key presses.
 
-<img src="docs/menu.png" width="390" alt="The JoyBridge menu: a Bluetooth warning, the status of each Joy-Con, Pause, Edit Key Map, Reload Key Map, Test Rumble, Reconnect Without SYNC, Forget Joy-Cons, Show Log and Quit.">
+<img src="docs/menu.png" width="390" alt="The JoyBridge menu: a Bluetooth warning, the status of each Joy-Con, Mouse Mode, Gyro Aiming, Pause, Edit Key Map, Reload Key Map, Test Rumble, Reconnect Without SYNC, Forget Joy-Cons, Show Log and Quit.">
 
 *The menu on a test Mac that has no Bluetooth, which the first line reports.*
 
@@ -60,6 +60,31 @@ Capture, C, SL and SR have no default key but can be mapped: `home`, `capture`,
 `c`, `leftSL`, `leftSR`, `rightSL`, `rightSR`.
 
 Some games read the keyboard hardware directly and won't see these presses.
+
+## Mouse mode
+
+Turn on **Mouse Mode** in the menu, then lay a Joy-Con on its side on a table and
+slide it. Lift it and it is a controller again. Either Joy-Con works.
+
+| Control | Right Joy-Con | Left Joy-Con |
+|---|---|---|
+| Left click | R | L |
+| Right click | ZR | ZL |
+| Middle click | Stick press | Stick press |
+| Scroll | Stick | Stick |
+
+Set the speed with `sensorSpeed` and `scrollSpeed` in `keymap.json`. A Joy-Con
+sends about 33 reports a second to a Mac, so it won't feel as sharp as a gaming
+mouse.
+
+## Gyro aiming
+
+Turn on **Gyro Aiming**, hold ZL and turn the right Joy-Con to move the pointer.
+The right stick still works, so you can turn with the stick and fine-tune with the
+gyro. ZL is also right click by default, which is aim in many shooters.
+
+`gyroSpeed` in `keymap.json` is the distance in points for each degree. Set
+`gyroButton` to another button, or to `""` to aim without holding one.
 
 ## Reconnecting
 
@@ -124,8 +149,9 @@ motor.
 
 ## Not included
 
-Motion, the mouse sensor, NFC, and using each Joy-Con sideways as its own
-controller.
+NFC, using each Joy-Con sideways as its own controller, and passing motion to
+games. The gamepad output acts as an Xbox controller, which has no gyro. Mouse mode
+and gyro aiming work only with the keyboard and mouse output.
 
 ## Troubleshooting
 
@@ -150,7 +176,10 @@ permission for your terminal and are skipped without it.
 The protocol was worked out by others:
 [ndeadly/switch2_controller_research](https://github.com/ndeadly/switch2_controller_research)
 (layouts and the recording the tests use),
-[SDL](https://github.com/libsdl-org/SDL) (stick calibration, vibration packets, Xbox report layout)
-and [Nadeflore/switch2-controllers](https://github.com/Nadeflore/switch2-controllers).
+[SDL](https://github.com/libsdl-org/SDL) (stick calibration, vibration packets, Xbox report layout, gyro axes),
+[Nadeflore/switch2-controllers](https://github.com/Nadeflore/switch2-controllers)
+and [OZORDI/JoyCon2Mac](https://github.com/OZORDI/JoyCon2Mac) (mouse sensor and
+gyro behavior). The gyro math is the "player space" method from
+[GyroWiki](http://gyrowiki.jibbsmart.com).
 Nintendo, Joy-Con and Nintendo Switch are Nintendo's trademarks. This project
 isn't affiliated with Nintendo.
