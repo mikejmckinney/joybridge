@@ -13,6 +13,8 @@ struct SettingsView: View {
             if let problem = bridge.problem {
                 Section { Label(problem, systemImage: "exclamationmark.triangle") }
             }
+            Section { LoginToggle() }
+            if GamepadOutput.isEntitled { homeButton }
             gyro
             pointer
             stick("Left stick", map.leftStick)
@@ -29,6 +31,27 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .frame(width: 500)
         .frame(minHeight: 420)
+    }
+
+    private var homeButton: some View {
+        Section {
+            Button("Open Game Controller Settings…", action: SettingsPage.gameControllers.open)
+        } header: {
+            Text("Home button in Gamepad mode")
+        } footer: {
+            if #available(macOS 27, *) {
+                Text("""
+                    Home opens Games on the Mac unless macOS gives it to the app you play in. Connect the \
+                    Joy-Cons, open these settings, click the controller, and add your game or browser to \
+                    Home Button Overrides.
+                    """)
+            } else {
+                Text("""
+                    Home opens Games on the Mac. To leave it to your game or browser, connect the Joy-Cons, \
+                    open these settings, choose Controller Shortcuts, and turn off Enable controller shortcuts.
+                    """)
+            }
+        }
     }
 
     private var gyro: some View {
@@ -83,6 +106,24 @@ struct SettingsView: View {
         Section(title) {
             ForEach(names, id: \.self) { KeyPicker(buttonLabel($0), map.buttons[$0]) }
         }
+    }
+}
+
+private struct LoginToggle: View {
+    @State private var isOn = LoginItem.isOn
+    @State private var problem: String?
+
+    var body: some View {
+        Toggle("Start at login", isOn: Binding(get: { isOn }, set: { wanted in
+            problem = LoginItem.set(wanted)
+            isOn = LoginItem.isOn
+        }))
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            // It may have changed in System Settings meanwhile.
+            isOn = LoginItem.isOn
+            if isOn { problem = nil }
+        }
+        if let problem { Label(problem, systemImage: "exclamationmark.triangle") }
     }
 }
 

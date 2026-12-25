@@ -46,6 +46,11 @@ You need macOS 15 or later and Apple's command line tools
 After a rebuild, macOS may ignore the Accessibility switch. Remove JoyBridge
 from that list and add it again.
 
+## Start at login
+
+Turn on **Start at login** in **Settings…**. macOS lists JoyBridge under System
+Settings > General > Login Items, where you can turn it off again.
+
 ## Updates
 
 Every change to the app that reaches `main` becomes a
@@ -76,7 +81,7 @@ a key.
 The settings are kept in `~/Library/Application Support/JoyBridge/keymap.json`.
 JoyBridge reads that file when it starts.
 
-<img src="docs/settings.png" width="440" alt="The JoyBridge settings window: gyro aiming, pointer speeds and what the left stick does, each with a slider or a list.">
+<img src="docs/settings.png" width="440" alt="The JoyBridge settings window: a Start at login switch, a button for the Home button settings, and sliders for gyro aiming and pointer speeds.">
 
 Some games read the keyboard hardware directly and won't see these presses.
 
@@ -210,10 +215,10 @@ connection step.
 - *The battery shows volts too:* the Joy-Con hasn't given its own battery level,
   so the percentage is a rough guess from the voltage. The log says why.
 - *Home opens Games on the Mac instead of the game's menu:* macOS takes that
-  button first. In System Settings > Game Controllers, click the controller and
-  add the game or browser to
-  [Home Button Overrides](https://support.apple.com/en-us/111099). Before macOS
-  27, turn off the Home button under **Controller Shortcuts** there instead.
+  button first. In **Settings…**, choose **Open Game Controller Settings…**. On
+  macOS 27, click the controller and add the game or browser to
+  [Home Button Overrides](https://support.apple.com/en-us/111099). On macOS 26,
+  choose **Controller Shortcuts** and turn off **Enable controller shortcuts**.
 - *Connected, but no key presses or gamepad:* check the Accessibility switch
   above, and that **Pause** is off. If the switch is on already, remove JoyBridge
   from the list and add it again.
