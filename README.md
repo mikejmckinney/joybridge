@@ -1,5 +1,7 @@
 # joycon2-mac
 
+<img src="Resources/AppIcon.svg" width="128" alt="The JoyBridge icon: a cream gamepad standing in water as a bridge, its grips the piers and cables running to both sides.">
+
 JoyBridge is a Mac menu bar app that connects Nintendo Switch 2 Joy-Cons over
 Bluetooth. macOS can't do this alone, because Joy-Con 2 controllers use
 Nintendo's own Bluetooth protocol.
@@ -222,6 +224,9 @@ connection step.
 
 `swift test` runs the tests. The ones that press keys need the Accessibility
 permission for your terminal and are skipped without it.
+
+`Resources/AppIcon.svg` is the icon's source. `AppIcon.icns` holds it at each size,
+without the thin upright cables at 16 and 32 pixels.
 
 `Sources/JoyConKit` holds the protocol and mapping with no Mac frameworks.
 `Sources/JoyBridge` connects it to CoreBluetooth and to the outputs.
