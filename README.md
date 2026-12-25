@@ -231,11 +231,13 @@ works only with the keyboard and mouse output.
 ## Troubleshooting
 
 **Input Tester…** in the menu shows every button, the stick, the gyro and the mouse
-sensor of each Joy-Con live, and can shake them one at a time. It shows what
-reaches JoyBridge. **Open Gamepad Test Page…** there opens
+sensor of each Joy-Con live, and can shake them one at a time. Turn on **Pause**
+there to keep test presses from doing anything on your Mac.
+
+The tester shows what reaches JoyBridge. **Open Gamepad Test Page…** opens
 [hardwaretester.com](https://hardwaretester.com/gamepad), which shows what games
-get in Gamepad mode. If a press shows in the first but not in the second, check
-the Accessibility switch and the mode in the menu.
+get. If a press shows in the tester but not on that page, check that Pause is off,
+a gamepad mode is chosen in the menu, and JoyBridge is on under Accessibility.
 
 <img src="docs/tester.png" width="440" alt="The input tester: a dial for each stick, the buttons with the pressed ones in color, and the turning speed.">
 

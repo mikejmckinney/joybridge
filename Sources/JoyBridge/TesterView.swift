@@ -5,7 +5,10 @@ import SwiftUI
 /// so that a report redraws only that window, and only while it is open.
 final class InputMonitor: ObservableObject {
     @Published private(set) var state = GamepadState()
-    var isWatched = false
+    /// Starts empty, so a Joy-Con that left while the window was closed isn't shown.
+    var isWatched = false {
+        didSet { state = GamepadState() }
+    }
 
     func show(_ state: GamepadState) {
         if isWatched { self.state = state }
@@ -32,16 +35,19 @@ struct TesterView: View {
                 }
             }
             Section {
+                Toggle("Pause, so presses do nothing on this Mac", isOn: Binding(
+                    get: { bridge.isPaused }, set: bridge.setPaused
+                ))
                 Button("Open Gamepad Test Page…") { NSWorkspace.shared.open(Self.testPage) }
             } footer: {
                 Text("""
                     This window shows what the Joy-Cons send to JoyBridge. The test page shows what games get \
-                    from JoyBridge in Gamepad mode. The Joy-Cons still control your Mac while you test.
+                    from JoyBridge in a gamepad mode, and needs Pause off.
                     """)
             }
         }
         .formStyle(.grouped)
-        .frame(width: 500, height: 640)
+        .frame(width: 500, height: 620)
         .onAppear { monitor.isWatched = true }
         .onDisappear { monitor.isWatched = false }
     }
@@ -71,9 +77,14 @@ private struct JoyConPanel: View {
                 }
             }
         }
-        LabeledContent("Turning", value: "\(Int(reading.turning.rounded()))°/s")
-        LabeledContent("Mouse sensor", value: reading.isOnSurface ? "On a surface" : "In the air")
-        Button("Test Rumble", action: shake)
+        HStack {
+            Text("Turning \(Int(reading.turning.rounded()))°/s")
+                .monospacedDigit()
+                .frame(width: 130, alignment: .leading)
+            Text(reading.isOnSurface ? "Mouse sensor on a surface" : "Mouse sensor in the air")
+            Spacer()
+            Button("Test Rumble", action: shake)
+        }
     }
 
     private static func label(_ name: String) -> String {
@@ -81,7 +92,7 @@ private struct JoyConPanel: View {
         case "leftStick", "rightStick": "Stick"
         case "leftSL", "rightSL": "SL"
         case "leftSR", "rightSR": "SR"
-        case _ where name.count <= 2: name.uppercased()
+        case "l", "r", "zl", "zr", "a", "b", "x", "y", "c": name.uppercased()
         default: name.prefix(1).uppercased() + name.dropFirst()
         }
     }
