@@ -56,7 +56,7 @@ final class JoyConCentral: NSObject {
     /// The address a Joy-Con paired with this Mac calls for. Read once
     /// Bluetooth is on, because macOS hides it until the user allows access.
     private var macAddress: BluetoothAddress?
-    private var rumblePlayer = RumblePlayer()
+    private var rumblePlayers: [Side: RumblePlayer] = [.left: RumblePlayer(), .right: RumblePlayer()]
     private var rumbleTimer: Timer?
 
     func start() {
@@ -111,8 +111,9 @@ final class JoyConCentral: NSObject {
 
     /// Shakes the Joy-Cons that may control the Mac, replacing any rumble still
     /// playing.
-    func play(_ rumble: Rumble, for duration: TimeInterval) {
-        rumblePlayer.play(rumble, for: duration, now: ProcessInfo.processInfo.systemUptime)
+    func play(_ rumble: Rumble, for duration: TimeInterval, on sides: [Side] = Side.allCases) {
+        let now = ProcessInfo.processInfo.systemUptime
+        for side in sides { rumblePlayers[side]?.play(rumble, for: duration, now: now) }
         guard rumbleTimer == nil else { return }
         let timer = Timer(timeInterval: RumblePlayer.interval, repeats: true) { [weak self] _ in self?.sendRumble() }
         RunLoop.main.add(timer, forMode: .common)
@@ -120,14 +121,18 @@ final class JoyConCentral: NSObject {
     }
 
     private func sendRumble() {
-        guard let packet = rumblePlayer.nextPacket(now: ProcessInfo.processInfo.systemUptime) else {
+        let now = ProcessInfo.processInfo.systemUptime
+        var isDone = true
+        for side in Side.allCases {
+            guard let packet = rumblePlayers[side]?.nextPacket(now: now) else { continue }
+            isDone = false
+            guard let link = links[side], link.session.isReady, isApproved(link.id), let rumble = link.rumble
+            else { continue }
+            link.peripheral.writeValue(Data(packet), for: rumble, type: .withoutResponse)
+        }
+        if isDone {
             rumbleTimer?.invalidate()
             rumbleTimer = nil
-            return
-        }
-        for link in links.values where link.session.isReady && isApproved(link.id) {
-            guard let rumble = link.rumble else { continue }
-            link.peripheral.writeValue(Data(packet), for: rumble, type: .withoutResponse)
         }
     }
 

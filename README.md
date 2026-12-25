@@ -122,6 +122,32 @@ It can't be exact in every game. It measures turning sideways, and assumes that
 looking up and down is as fast and that twice the tilt turns twice as fast. For
 fine-tuning, change **Game view speed** in **Settings…**.
 
+## Two players
+
+Choose **Two gamepads, for two players** in the menu, and each Joy-Con becomes a
+gamepad of its own. Hold it sideways with SL and SR on top. This needs the
+[gamepad output](#gamepad-output).
+
+| Xbox button | Left Joy-Con | Right Joy-Con |
+|---|---|---|
+| Left stick | Stick | Stick |
+| A (bottom) | Left | A |
+| B (right) | Down | X |
+| X (left) | Up | B |
+| Y (top) | Right | Y |
+| LB / RB | SL / SR | SL / SR |
+| LT / RT | L / ZL | R / ZR |
+| Menu | Minus | Plus |
+| View | Capture | C |
+| Xbox | | Home |
+
+Each game shakes only the Joy-Con of the player it means. One Joy-Con has no
+second stick or D-pad, so games that need them won't suit this. Gyro aiming is off.
+
+The game has to take two controllers. Xbox Cloud Gaming
+[doesn't](https://learn.microsoft.com/en-us/answers/questions/5859343/local-co-op-in-xcloud):
+it plays one person at a time.
+
 ## Reconnecting
 
 A Joy-Con needs SYNC held each time by default, and connecting changes nothing
@@ -199,8 +225,7 @@ motor.
 
 ## Not included
 
-NFC, using each Joy-Con sideways as its own controller, and passing motion to
-games. The gamepad output acts as an Xbox controller, which has no gyro. Mouse mode
+NFC, more than one pair of Joy-Cons, and passing motion to games. The gamepad output acts as an Xbox controller, which has no gyro. Mouse mode
 works only with the keyboard and mouse output.
 
 ## Troubleshooting
