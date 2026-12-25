@@ -13,7 +13,7 @@ final class GamepadOutput: Output {
     private static let entitlement = "com.apple.developer.hid.virtual.device"
 
     private let device: HIDVirtualDevice
-    private let requests = RequestHandler()
+    private let requests: RequestHandler
     private let reports: AsyncStream<Data>.Continuation
 
     /// Whether this build carries the entitlement.
@@ -22,7 +22,9 @@ final class GamepadOutput: Output {
         return SecTaskCopyValueForEntitlement(task, entitlement as CFString, nil) as? Bool ?? false
     }()
 
-    init() throws {
+    /// - Parameter onRumble: called on the main queue when a game wants the
+    ///   controller to shake.
+    init(onRumble: @escaping (Rumble, TimeInterval) -> Void) throws {
         let properties = HIDVirtualDevice.Properties(
             descriptor: XboxReport.descriptor,
             vendorID: XboxReport.vendorID,
@@ -32,6 +34,7 @@ final class GamepadOutput: Output {
         )
         guard let device = HIDVirtualDevice(properties: properties) else { throw GamepadNotAllowed() }
         self.device = device
+        requests = RequestHandler(onRumble: onRumble)
 
         let (stream, continuation) = AsyncStream<Data>.makeStream()
         reports = continuation
@@ -57,11 +60,22 @@ final class GamepadOutput: Output {
     }
 }
 
-/// The gamepad has no rumble or settings, so there is nothing to answer.
+/// Receives what games send to the gamepad. Rumble is all it understands.
 private final class RequestHandler: HIDVirtualDeviceDelegate {
+    private let onRumble: (Rumble, TimeInterval) -> Void
+
+    init(onRumble: @escaping (Rumble, TimeInterval) -> Void) {
+        self.onRumble = onRumble
+    }
+
     func hidVirtualDevice(
         _ device: HIDVirtualDevice, receivedSetReportRequestOfType type: HIDReportType, id: HIDReportID?, data: Data
-    ) throws {}
+    ) throws {
+        // Apple doesn't document whether the data starts with the report ID.
+        let report = data.count == 8 ? Data([3]) + data : data
+        guard type == .output, let (rumble, duration) = XboxReport.decodeRumble(report) else { return }
+        DispatchQueue.main.async { [onRumble] in onRumble(rumble, duration) }
+    }
 
     func hidVirtualDevice(
         _ device: HIDVirtualDevice, receivedGetReportRequestOfType type: HIDReportType, id: HIDReportID?, maxSize: size_t

@@ -35,6 +35,8 @@ struct JoyBridgeMenu: View {
         Divider()
         Button("Edit Key Map…", action: bridge.editKeyMap)
         Button("Reload Key Map", action: bridge.reloadKeyMap)
+        Button("Test Rumble", action: bridge.testRumble)
+            .disabled(!bridge.isConnected)
         Button("Reconnect Without SYNC…", action: bridge.rememberThisMac)
             .disabled(!bridge.isConnected)
         Button("Show Log", action: bridge.showLog)

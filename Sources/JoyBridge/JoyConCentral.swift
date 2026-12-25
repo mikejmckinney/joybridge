@@ -20,6 +20,7 @@ final class JoyConCentral: NSObject {
         let session: JoyConSession
         let startedAt = ProcessInfo.processInfo.systemUptime
         var command: CBCharacteristic?
+        var rumble: CBCharacteristic?
         var volts: Double?
         var reports = 0
         var reportsPerSecond = 0
@@ -39,6 +40,8 @@ final class JoyConCentral: NSObject {
     /// The address a Joy-Con paired with this Mac calls for. Read once
     /// Bluetooth is on, because macOS hides it until the user allows access.
     private var macAddress: BluetoothAddress?
+    private var rumblePlayer = RumblePlayer()
+    private var rumbleTimer: Timer?
 
     func start() {
         manager = CBCentralManager(delegate: self, queue: .main)
@@ -80,6 +83,27 @@ final class JoyConCentral: NSObject {
         }
     }
 
+    /// Shakes every connected Joy-Con, replacing any rumble still playing.
+    func play(_ rumble: Rumble, for duration: TimeInterval) {
+        rumblePlayer.play(rumble, for: duration, now: ProcessInfo.processInfo.systemUptime)
+        guard rumbleTimer == nil else { return }
+        let timer = Timer(timeInterval: RumblePlayer.interval, repeats: true) { [weak self] _ in self?.sendRumble() }
+        RunLoop.main.add(timer, forMode: .common)
+        rumbleTimer = timer
+    }
+
+    private func sendRumble() {
+        guard let packet = rumblePlayer.nextPacket(now: ProcessInfo.processInfo.systemUptime) else {
+            rumbleTimer?.invalidate()
+            rumbleTimer = nil
+            return
+        }
+        for link in links.values where link.session.isReady {
+            guard let rumble = link.rumble else { continue }
+            link.peripheral.writeValue(Data(packet), for: rumble, type: .withoutResponse)
+        }
+    }
+
     private func scan() {
         guard manager.state == .poweredOn else { return }
         guard links.count < Side.allCases.count else { return manager.stopScan() }
@@ -115,8 +139,10 @@ final class JoyConCentral: NSObject {
         let side = link.session.side
         guard links[side] === link else { return }
         links[side] = nil
-        link.session.cancel()
+        // First, because cancelling can end in an alert that waits for the user
+        // while keys are still held down.
         onDisconnect(side)
+        link.session.cancel()
         onChange()
         scan()
     }
@@ -197,21 +223,27 @@ extension JoyConCentral: CBPeripheralDelegate {
             Log.write("\(link.session.side): no controller service, \(error?.localizedDescription ?? "no error")")
             return drop(link)
         }
-        let wanted = [GATT.input, GATT.command, GATT.response].map { CBUUID(string: $0) }
+        let wanted = [GATT.input, GATT.command, GATT.response, GATT.rumble(link.session.side)].map { CBUUID(string: $0) }
         peripheral.discoverCharacteristics(wanted, for: service)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
         guard let link = link(for: peripheral) else { return }
-        let found = service.characteristics ?? []
-        guard let command = found.first(where: { $0.uuid == CBUUID(string: GATT.command) }), found.count == 3 else {
+        let found = Dictionary(
+            (service.characteristics ?? []).map { ($0.uuid, $0) }, uniquingKeysWith: { first, _ in first }
+        )
+        guard let command = found[CBUUID(string: GATT.command)],
+              let input = found[CBUUID(string: GATT.input)],
+              let response = found[CBUUID(string: GATT.response)]
+        else {
             Log.write("\(link.session.side): characteristics missing, \(error?.localizedDescription ?? "no error")")
             return drop(link)
         }
         link.command = command
-        for characteristic in found where characteristic !== command {
-            peripheral.setNotifyValue(true, for: characteristic)
-        }
+        link.rumble = found[CBUUID(string: GATT.rumble(link.session.side))]
+        if link.rumble == nil { Log.write("\(link.session.side): no vibration characteristic, rumble is off") }
+        peripheral.setNotifyValue(true, for: input)
+        peripheral.setNotifyValue(true, for: response)
     }
 
     func peripheral(

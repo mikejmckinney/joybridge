@@ -40,6 +40,7 @@ public final class JoyConSession {
         readCalibration(at: StickCalibration.factoryAddress, parse: StickCalibration.init(factory:))
         readCalibration(at: StickCalibration.userAddress, parse: StickCalibration.init(user:))
         enqueue(.setFeatureMask(Self.features)) { _ in }
+        enqueue(.prepareVibration) { _ in }
         enqueue(.enableFeatures(Self.features)) { [weak self] reply in
             guard let self else { return }
             guard reply != nil else { return self.onFailure() }

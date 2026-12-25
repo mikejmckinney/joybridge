@@ -77,6 +77,10 @@ final class Bridge: ObservableObject {
         }
     }
 
+    func testRumble() {
+        central.play(.full, for: 0.6)
+    }
+
     func showLog() {
         NSWorkspace.shared.open(Log.url)
     }
@@ -107,12 +111,14 @@ final class Bridge: ObservableObject {
         output?.stop()
         output = nil
         outputProblem = nil
+        // A game can't end its own rumble once its gamepad is gone.
+        central.play(.off, for: 0)
         defer { refresh() }
         guard !isPaused else { return }
         do {
             switch outputKind {
             case .keyboard: output = try KeyboardOutput(loadKeyMap())
-            case .gamepad: output = try GamepadOutput()
+            case .gamepad: output = try GamepadOutput(onRumble: central.play)
             }
         } catch {
             Log.write("output: \(error.localizedDescription)")

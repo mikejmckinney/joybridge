@@ -8,7 +8,7 @@ final class SessionTests: XCTestCase {
         JoyConSession(side: side, clock: { [unowned self] in self.now })
     }
 
-    func testSetupSendsWhatAConsoleSends() {
+    func testSetupCommands() {
         let session = session()
         let joyCon = FakeJoyCon(session)
         session.start()
@@ -18,6 +18,7 @@ final class SessionTests: XCTestCase {
             "0291010400080000 407e000080300100",
             "0291010400080000 407e000040c01f00",
             "0c91010200040000 37000000",
+            "0a91010800140000 01ffffffffffffffff350046 0000000000000000",
             "0c91010400040000 37000000",
             "0991010700080000 0100000000000000",
             "0a91010200040000 03000000",
@@ -69,8 +70,8 @@ final class SessionTests: XCTestCase {
         session.tick()
         XCTAssertEqual(joyCon.received.count, 1, "resent before the timeout")
 
-        for _ in 0..<12 { now += 1; session.tick() }
-        XCTAssertEqual(joyCon.received.count, 12, "three tries for each of four commands")
+        for _ in 0..<15 { now += 1; session.tick() }
+        XCTAssertEqual(joyCon.received.count, 15, "three tries for each of five commands")
         XCTAssertEqual(failures, 1)
         XCTAssertFalse(session.isReady)
     }

@@ -62,6 +62,11 @@ final class InputMapperTests: XCTestCase {
         assertError(contains: "leftStick") {
             try KeyMap.load(from: Data(#"{"buttons": {}, "rightStick": {}, "mouseSpeed": 1}"#.utf8))
         }
+        assertError(contains: "rightStick: there is no setting named \"mouze\"") {
+            try KeyMap.load(from: Data(
+                #"{"buttons": {}, "leftStick": {}, "rightStick": {"mouze": true}, "mouseSpeed": 1}"#.utf8
+            ))
+        }
     }
 
     private func assertError<T>(contains text: String, _ body: () throws -> T) {
@@ -81,7 +86,7 @@ final class XboxReportTests: XCTestCase {
     /// The descriptor tells macOS how long a report is, so the two must agree.
     func testDescriptorDescribesTheReport() {
         let descriptor = [UInt8](XboxReport.descriptor)
-        var index = 0, size = 0, count = 0, bits = 0, depth = 0
+        var index = 0, size = 0, count = 0, inputBits = 0, outputBits = 0, depth = 0
         while index < descriptor.count {
             let prefix = descriptor[index]
             let length = [0, 1, 2, 4][Int(prefix & 3)]
@@ -89,7 +94,8 @@ final class XboxReportTests: XCTestCase {
             switch prefix & 0xFC {
             case 0x74: size = value
             case 0x94: count = value
-            case 0x80: bits += size * count
+            case 0x80: inputBits += size * count
+            case 0x90: outputBits += size * count
             case 0xA0: depth += 1
             case 0xC0: depth -= 1
             default: break
@@ -97,7 +103,54 @@ final class XboxReportTests: XCTestCase {
             index += 1 + length
         }
         XCTAssertEqual(depth, 0)
-        XCTAssertEqual(bits / 8 + 1, XboxReport.encode(state()).count)
+        XCTAssertEqual(inputBits / 8 + 1, XboxReport.encode(state()).count)
+        XCTAssertEqual(outputBits / 8 + 1, Self.rumbleReport.count)
+    }
+
+    /// SDL's request for a strong heavy motor and a half-strength light one.
+    private static let rumbleReport = bytes("03 0f 00 00 64 32 ff 00 eb")
+
+    func testRumbleRequest() throws {
+        let request = try XCTUnwrap(XboxReport.decodeRumble(Data(Self.rumbleReport)))
+        XCTAssertEqual(request.rumble, Rumble(low: 1, high: 0.5))
+        XCTAssertEqual(request.duration, 601.8, accuracy: 0.001)
+        let lightOnly = try XCTUnwrap(XboxReport.decodeRumble(Data(bytes("03 01 00 00 64 32 0a 00 00"))))
+        XCTAssertEqual(lightOnly.rumble, Rumble(low: 0, high: 0.5), "motors outside the mask stay still")
+        XCTAssertEqual(lightOnly.duration, 0.1, accuracy: 0.001)
+        XCTAssertNil(XboxReport.decodeRumble(XboxReport.encode(state())))
+    }
+}
+
+final class RumbleTests: XCTestCase {
+    /// The silent packet a Switch 2 sends a right Joy-Con 2, from the same
+    /// recording as `FakeJoyCon`.
+    func testPacketLayoutMatchesTheConsole() {
+        let silent = Rumble.packet(counter: 0, first: (0x181, 0), second: (0x1E1, 0))
+        XCTAssertEqual(silent, bytes("00 50 8101101e00") + [UInt8](repeating: 0, count: 35))
+    }
+
+    /// The same request through SDL's `EncodeHDRumble` gives these five bytes.
+    func testFullStrengthMatchesSDL() {
+        XCTAssertEqual(Array(Rumble.full.packet(counter: 18)[1...6]), bytes("52 8715275171"))
+    }
+
+    func testRumbleEndsWithSilence() {
+        var player = RumblePlayer()
+        XCTAssertNil(player.nextPacket(now: 0))
+        player.play(.full, for: 0.02, now: 0)
+        XCTAssertEqual(player.nextPacket(now: 0), Rumble.full.packet(counter: 0))
+        XCTAssertEqual(player.nextPacket(now: 0.015), Rumble.full.packet(counter: 1))
+        XCTAssertEqual(player.nextPacket(now: 0.03), Rumble.off.packet(counter: 2))
+        XCTAssertNil(player.nextPacket(now: 0.045))
+    }
+
+    func testStoppingEarlySendsSilence() {
+        var player = RumblePlayer()
+        player.play(.full, for: 10, now: 0)
+        _ = player.nextPacket(now: 0)
+        player.play(.off, for: 0, now: 1)
+        XCTAssertEqual(player.nextPacket(now: 1), Rumble.off.packet(counter: 1))
+        XCTAssertNil(player.nextPacket(now: 1.015))
     }
 }
 

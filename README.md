@@ -52,7 +52,7 @@ from that list and add it again.
 | Plus | Escape | Minus | Tab |
 
 **Edit Key Map…** in the menu opens `keymap.json`. Save it, then choose **Reload
-Key Map**. A misspelled button or key shows up in the menu by name. Home,
+Key Map**. A misspelled button, key or setting shows up in the menu by name. Home,
 Capture, C, SL and SR have no default key but can be mapped: `home`, `capture`,
 `c`, `leftSL`, `leftSR`, `rightSL`, `rightSR`.
 
@@ -70,15 +70,38 @@ from a Switch 2 in the same room.
 
 ## Gamepad output
 
-macOS lets an app create a virtual gamepad only if it is signed with the
-`com.apple.developer.hid.virtual.device` entitlement. Apple grants that to
-members of its paid developer program who
-[request it](https://developer.apple.com/forums/thread/764540), and there is
-[no development version](https://developer.apple.com/forums/thread/820708) of
-it. Being an administrator doesn't help.
+This makes the Joy-Cons one Xbox Series controller that games can find, with
+rumble. Buttons are matched by position, so B on the Joy-Con is A on the Xbox
+layout. Nobody has run this output yet, and Apple
+[says](https://developer.apple.com/forums/thread/812774) its Game Controller
+framework has checks that skip virtual devices, so some Mac games may not see
+it.
 
-With the entitlement on a provisioning profile for
-`io.github.mikejmckinney.joybridge`:
+macOS lets an app create a virtual gamepad only if it is signed with the
+`com.apple.developer.hid.virtual.device` entitlement. Being an administrator
+doesn't help, and there is
+[no development version](https://developer.apple.com/forums/thread/820708).
+
+### Get the entitlement
+
+1. Join the [Apple Developer Program](https://developer.apple.com/programs/enroll/).
+   It has a yearly fee.
+2. In [Identifiers](https://developer.apple.com/account/resources/identifiers/list),
+   add an App ID of type App with the explicit bundle ID
+   `io.github.mikejmckinney.joybridge`. If that ID is taken, use your own and
+   change it in `Resources/Info.plist` too.
+3. Open that App ID, choose **Capability Requests**, find **HID Virtual Device**
+   and click **Request**. Only the
+   [Account Holder](https://developer.apple.com/help/account/capabilities/capability-requests)
+   can do this.
+4. Wait for Apple. The same tab shows the status. One developer
+   [waited over two months](https://developer.apple.com/forums/thread/845599)
+   without an answer.
+5. Once approved, turn on HID Virtual Device in the App ID's **Capabilities** tab.
+   Create a certificate and a macOS provisioning profile for the App ID, and
+   download both.
+
+### Build with it
 
 ```sh
 SIGN_IDENTITY="Apple Development: …" \
@@ -86,16 +109,20 @@ PROVISIONING_PROFILE=path/to/profile.provisionprofile \
 ./scripts/build-app.sh
 ```
 
-The gamepad then appears as an Xbox Series controller, with buttons matched by
-position (B on the Joy-Con is A on the Xbox layout). Nobody has run this output
-yet. Apple [says](https://developer.apple.com/forums/thread/812774) its Game
-Controller framework has checks that skip virtual devices, so some Mac games
-may not see it.
+`security find-identity -v -p codesigning` lists the names to use for
+`SIGN_IDENTITY`.
+
+## Rumble
+
+**Test Rumble** in the menu shakes the connected Joy-Cons and works in any build.
+Games can only send rumble to a gamepad, so it needs the gamepad output. Strength
+stops at 44% of what the Joy-Con accepts, the limit SDL uses to protect the
+motor.
 
 ## Not included
 
-Rumble, motion, the mouse sensor, NFC, and using each Joy-Con sideways as its
-own controller.
+Motion, the mouse sensor, NFC, and using each Joy-Con sideways as its own
+controller.
 
 ## Troubleshooting
 
@@ -120,7 +147,7 @@ permission for your terminal and are skipped without it.
 The protocol was worked out by others:
 [ndeadly/switch2_controller_research](https://github.com/ndeadly/switch2_controller_research)
 (layouts and the recording the tests use),
-[SDL](https://github.com/libsdl-org/SDL) (stick calibration, Xbox report layout)
+[SDL](https://github.com/libsdl-org/SDL) (stick calibration, vibration packets, Xbox report layout)
 and [Nadeflore/switch2-controllers](https://github.com/Nadeflore/switch2-controllers).
 Nintendo, Joy-Con and Nintendo Switch are Nintendo's trademarks. This project
 isn't affiliated with Nintendo.
