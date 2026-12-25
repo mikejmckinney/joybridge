@@ -21,6 +21,10 @@ public struct KeyMap: Codable, Equatable, Sendable {
         var up, down, left, right: String?
         /// True moves the pointer instead of pressing keys.
         var mouse: Bool?
+
+        private enum CodingKeys: String, CodingKey, CaseIterable {
+            case up, down, left, right, mouse
+        }
     }
 
     var buttons: [String: String]
@@ -28,6 +32,10 @@ public struct KeyMap: Codable, Equatable, Sendable {
     var rightStick: Stick
     /// Pointer speed at full tilt, in points per second.
     var mouseSpeed: Float
+
+    private enum CodingKeys: String, CodingKey, CaseIterable {
+        case buttons, leftStick, rightStick, mouseSpeed
+    }
 
     public static let standard = KeyMap(
         buttons: [
@@ -56,6 +64,49 @@ public struct KeyMap: Codable, Equatable, Sendable {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         return try encoder.encode(self)
     }
+}
+
+extension KeyMap {
+    public init(from decoder: Decoder) throws {
+        try rejectUnknownFields(in: decoder, known: CodingKeys.allCases)
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        buttons = try fields.decode([String: String].self, forKey: .buttons)
+        leftStick = try fields.decode(Stick.self, forKey: .leftStick)
+        rightStick = try fields.decode(Stick.self, forKey: .rightStick)
+        mouseSpeed = try fields.decode(Float.self, forKey: .mouseSpeed)
+    }
+}
+
+extension KeyMap.Stick {
+    public init(from decoder: Decoder) throws {
+        try rejectUnknownFields(in: decoder, known: CodingKeys.allCases)
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        up = try fields.decodeIfPresent(String.self, forKey: .up)
+        down = try fields.decodeIfPresent(String.self, forKey: .down)
+        left = try fields.decodeIfPresent(String.self, forKey: .left)
+        right = try fields.decodeIfPresent(String.self, forKey: .right)
+        mouse = try fields.decodeIfPresent(Bool.self, forKey: .mouse)
+    }
+}
+
+/// Swift skips fields it doesn't know, which would hide a typo.
+private func rejectUnknownFields(in decoder: Decoder, known: [some CodingKey]) throws {
+    let names = known.map(\.stringValue)
+    let fields = try decoder.container(keyedBy: AnyField.self).allKeys
+    guard let stray = fields.first(where: { !names.contains($0.stringValue) }) else { return }
+    throw DecodingError.dataCorrupted(DecodingError.Context(
+        codingPath: decoder.codingPath,
+        debugDescription: "there is no setting named \"\(stray.stringValue)\". "
+            + "Settings are \(names.joined(separator: ", "))."
+    ))
+}
+
+private struct AnyField: CodingKey {
+    let stringValue: String
+    let intValue: Int? = nil
+
+    init?(stringValue: String) { self.stringValue = stringValue }
+    init?(intValue: Int) { nil }
 }
 
 public struct KeyMapError: LocalizedError, Equatable {

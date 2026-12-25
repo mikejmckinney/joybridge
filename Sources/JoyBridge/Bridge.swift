@@ -13,8 +13,11 @@ final class Bridge: ObservableObject {
     @Published private(set) var isPaused = false
 
     private let central = JoyConCentral()
+    private static let approvedKey = "approvedJoyCons"
     private let keyMapURL = URL.applicationSupportDirectory.appending(path: "JoyBridge/keymap.json")
-    private var state = GamepadState()
+    private var gate: InputGate
+    /// Joy-Cons with a question on screen, so a shaky connection asks once.
+    private var asking: Set<UUID> = []
     private var output: Output?
     private var outputProblem: String?
     private var hasAskedForKeyboard = false
@@ -22,15 +25,21 @@ final class Bridge: ObservableObject {
     init() {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] ?? "development build"
         Log.write("JoyBridge \(version), \(ProcessInfo.processInfo.operatingSystemVersionString)")
-        central.onInput = { [weak self] side, input in
-            guard let self else { return }
-            self.state.apply(input, from: side)
-            self.output?.update(self.state)
+        let approved = UserDefaults.standard.stringArray(forKey: Self.approvedKey) ?? []
+        gate = InputGate(approved: Set(approved.compactMap(UUID.init)))
+        central.onReady = { [weak self] side, joyCon in self?.askToApprove(joyCon, side: side) }
+        central.onInput = { [weak self] side, joyCon, input in
+            let now = ProcessInfo.processInfo.systemUptime
+            guard let self, let state = self.gate.receive(input, from: joyCon, side: side, now: now) else { return }
+            self.output?.update(state)
         }
         central.onDisconnect = { [weak self] side in
             guard let self else { return }
-            self.state.clear(side)
-            self.output?.update(self.state)
+            self.output?.update(self.gate.disconnect(side))
+        }
+        central.onTick = { [weak self] in
+            guard let self, let state = self.gate.releaseSilent(now: ProcessInfo.processInfo.systemUptime) else { return }
+            self.output?.update(state)
         }
         central.onChange = { [weak self] in self?.refresh() }
         startOutput()
@@ -41,8 +50,22 @@ final class Bridge: ObservableObject {
         ) { [weak self] _ in self?.output?.stop() }
     }
 
+    /// Whether a Joy-Con that may control the Mac is connected.
     var isConnected: Bool {
-        links.values.contains { if case .connected = $0 { true } else { false } }
+        links.values.contains { if case .connected(let id, _, _) = $0 { isApproved(id) } else { false } }
+    }
+
+    var hasApprovedJoyCons: Bool { !gate.approved.isEmpty }
+
+    func isApproved(_ joyCon: UUID) -> Bool {
+        gate.approved.contains(joyCon)
+    }
+
+    /// Every Joy-Con has to be allowed again after this.
+    func forgetJoyCons() {
+        gate.forgetAll()
+        saveApproved()
+        central.disconnectAll()
     }
 
     func choose(_ kind: OutputKind) {
@@ -92,14 +115,59 @@ final class Bridge: ObservableObject {
             """
         alert.addButton(withTitle: "Pair")
         alert.addButton(withTitle: "Cancel")
-        NSApp.activate()
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        central.rememberThisMac { stored in
-            let result = NSAlert()
-            result.messageText = stored.isEmpty
-                ? "The Joy-Cons did not accept the pairing."
-                : "Paired: \(stored.map(\.rawValue).sorted().joined(separator: " and ")) Joy-Con."
-            result.runModal()
+        show(alert) { [weak self] answer in
+            guard let self, answer == .alertFirstButtonReturn else { return }
+            self.central.rememberThisMac(in: self.gate.approved) { stored in
+                let result = NSAlert()
+                result.messageText = stored.isEmpty
+                    ? "The Joy-Cons did not accept the pairing."
+                    : "Paired: \(stored.map(\.rawValue).sorted().joined(separator: " and ")) Joy-Con."
+                self.show(result)
+            }
+        }
+    }
+
+    /// Anyone nearby can put a Joy-Con in SYNC mode, so a new one controls
+    /// nothing until the user says it's theirs.
+    private func askToApprove(_ joyCon: UUID, side: Side) {
+        guard !isApproved(joyCon), asking.insert(joyCon).inserted else { return }
+        let alert = NSAlert()
+        alert.messageText = "Let this \(side.rawValue) Joy-Con control your Mac?"
+        alert.informativeText = """
+            A Joy-Con that hasn't been used with this Mac just connected. Allow it only if \
+            the one in your hand just clicked twice. It will be able to press keys and \
+            move the pointer.
+            """
+        alert.addButton(withTitle: "Allow")
+        alert.addButton(withTitle: "Don't Allow")
+        // No shortcuts, so a Return meant for another app can't answer this.
+        alert.buttons.forEach { $0.keyEquivalent = "" }
+        show(alert) { [weak self] answer in
+            guard let self else { return }
+            self.asking.remove(joyCon)
+            let isAllowed = answer == .alertFirstButtonReturn
+            Log.write("\(side): \(isAllowed ? "allowed" : "not allowed") by the user")
+            if isAllowed {
+                self.gate.approve(joyCon)
+                self.saveApproved()
+                self.refresh()
+            } else {
+                self.central.ignore(joyCon)
+            }
+        }
+    }
+
+    private func saveApproved() {
+        UserDefaults.standard.set(gate.approved.map(\.uuidString), forKey: Self.approvedKey)
+    }
+
+    /// Bluetooth events arrive on the main queue. An alert opened from one of
+    /// them would hold back all the others until it closed, so the run loop
+    /// opens it instead.
+    private func show(_ alert: NSAlert, then: @escaping (NSApplication.ModalResponse) -> Void = { _ in }) {
+        RunLoop.main.perform(inModes: [.common]) {
+            NSApp.activate()
+            then(alert.runModal())
         }
     }
 
