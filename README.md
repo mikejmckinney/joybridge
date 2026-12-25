@@ -1,4 +1,4 @@
-# joycon2-mac
+# JoyBridge
 
 <img src="Resources/AppIcon.svg" width="128" alt="The JoyBridge icon: a cream gamepad standing in water as a bridge, its grips the piers and cables running to both sides.">
 
@@ -23,8 +23,8 @@ You need macOS 15 or later and Apple's command line tools
 1. Build the app and move it to Applications:
 
    ```sh
-   git clone https://github.com/mikejmckinney/joycon2-mac
-   cd joycon2-mac
+   git clone https://github.com/mikejmckinney/joybridge
+   cd joybridge
    ./scripts/build-app.sh
    mv build/JoyBridge.app /Applications/
    open /Applications/JoyBridge.app
@@ -56,7 +56,7 @@ Settings > General > Login Items, where you can turn it off again.
 ## Updates
 
 Every change to the app that reaches `main` becomes a
-[release](https://github.com/mikejmckinney/joycon2-mac/releases), built and signed
+[release](https://github.com/mikejmckinney/joybridge/releases), built and signed
 by GitHub. A copy installed from a release checks for new ones every hour. It
 installs them by itself once no Joy-Con is connected. **Check for Updates…** in
 the menu does it right away.
@@ -230,8 +230,8 @@ connection step.
 `swift test` runs the tests. The ones that press keys need the Accessibility
 permission for your terminal and are skipped without it.
 
-`Resources/AppIcon.svg` is the icon's source. `AppIcon.icns` holds it at each size,
-without the thin upright cables at 16 and 32 pixels.
+`Resources/AppIcon.svg` is the icon's source. `AppIcon.icns` holds it from 32 to
+1024 pixels, without the thin upright cables at 32.
 
 `Sources/JoyConKit` holds the protocol and mapping with no Mac frameworks.
 `Sources/JoyBridge` connects it to CoreBluetooth and to the outputs.
