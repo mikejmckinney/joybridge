@@ -209,6 +209,11 @@ connection step.
   the internet adds its own delay, so compare with a gamepad test page.
 - *The battery shows volts too:* the Joy-Con hasn't given its own battery level,
   so the percentage is a rough guess from the voltage. The log says why.
+- *Home opens Games on the Mac instead of the game's menu:* macOS takes that
+  button first. In System Settings > Game Controllers, click the controller and
+  add the game or browser to
+  [Home Button Overrides](https://support.apple.com/en-us/111099). Before macOS
+  27, turn off the Home button under **Controller Shortcuts** there instead.
 - *Connected, but no key presses or gamepad:* check the Accessibility switch
   above, and that **Pause** is off. If the switch is on already, remove JoyBridge
   from the list and add it again.
