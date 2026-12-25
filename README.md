@@ -230,8 +230,16 @@ works only with the keyboard and mouse output.
 
 ## Troubleshooting
 
-**Show Log** in the menu opens `~/Library/Logs/JoyBridge.log`, which lists each
-connection step.
+**Input Tester…** in the menu shows every button, the stick, the gyro and the mouse
+sensor of each Joy-Con live, and can shake them one at a time. It shows what
+reaches JoyBridge. **Open Gamepad Test Page…** there opens
+[hardwaretester.com](https://hardwaretester.com/gamepad), which shows what games
+get in Gamepad mode. If a press shows in the first but not in the second, check
+the Accessibility switch and the mode in the menu.
+
+<img src="docs/tester.png" width="440" alt="The input tester: a dial for each stick, the buttons with the pressed ones in color, and the turning speed.">
+
+**Show Log** opens `~/Library/Logs/JoyBridge.log`, which lists each connection step.
 
 - *"hold SYNC until the lights run" never changes:* the Joy-Con may still be
   talking to a nearby console. Put the console to sleep and hold SYNC again.

@@ -180,6 +180,32 @@ final class SidewaysTests: XCTestCase {
     }
 }
 
+final class JoyConReadingTests: XCTestCase {
+    func testShowsWhatOneJoyConDoes() throws {
+        var state = GamepadState()
+        XCTAssertNil(state.reading(.left))
+        state.apply(
+            JoyConInput(
+                buttons: [.zl, .leftSL], stick: SIMD2(-1, 0.5), batteryVolts: 4,
+                mouse: MouseSample(x: 0, y: 0, distance: 90), rotation: SIMD3(3, 0, -4)
+            ),
+            from: .left
+        )
+        let left = try XCTUnwrap(state.reading(.left))
+        XCTAssertEqual(left.pressed, ["zl", "leftSL"])
+        XCTAssertEqual(left.stick, SIMD2(-1, 0.5))
+        XCTAssertEqual(left.turning, 5)
+        XCTAssertTrue(left.isOnSurface)
+        XCTAssertNil(state.reading(.right), "the other one isn't connected")
+        state.apply(
+            JoyConInput(buttons: .a, stick: .zero, batteryVolts: 4, mouse: MouseSample(x: 0, y: 0, distance: 3000)),
+            from: .right
+        )
+        XCTAssertEqual(state.reading(.right)?.pressed, ["a"])
+        XCTAssertEqual(state.reading(.right)?.isOnSurface, false)
+    }
+}
+
 final class KeyMapLimitTests: XCTestCase {
     private let numbers: [(name: String, path: WritableKeyPath<KeyMap, Float>, range: ClosedRange<Float>)] = [
         ("mouseSpeed", \.mouseSpeed, KeyMap.mouseSpeeds), ("scrollSpeed", \.scrollSpeed, KeyMap.scrollSpeeds),

@@ -20,6 +20,7 @@ final class Bridge: ObservableObject {
     @Published private(set) var isAllowed = Accessibility.isAllowed(askingUser: false)
 
     let updater = Updater.make()
+    let monitor = InputMonitor()
     private let central = JoyConCentral()
     private static let approvedKey = "approvedJoyCons"
     private static let mouseModeKey = "mouseMode"
@@ -44,15 +45,15 @@ final class Bridge: ObservableObject {
         central.onInput = { [weak self] side, joyCon, input in
             let now = ProcessInfo.processInfo.systemUptime
             guard let self, let state = self.gate.receive(input, from: joyCon, side: side, now: now) else { return }
-            self.output?.update(state)
+            self.pass(on: state)
         }
         central.onDisconnect = { [weak self] side in
             guard let self else { return }
-            self.output?.update(self.gate.disconnect(side))
+            self.pass(on: self.gate.disconnect(side))
         }
         central.onTick = { [weak self] in
             guard let self, let state = self.gate.releaseSilent(now: ProcessInfo.processInfo.systemUptime) else { return }
-            self.output?.update(state)
+            self.pass(on: state)
         }
         central.onChange = { [weak self] in self?.refresh() }
         loadKeyMap()
@@ -62,6 +63,26 @@ final class Bridge: ObservableObject {
         NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
         ) { [weak self] _ in self?.output?.stop() }
+    }
+
+    private func pass(on state: GamepadState) {
+        output?.update(state)
+        monitor.show(state)
+    }
+
+    /// One line on how a Joy-Con is doing.
+    func summary(of side: Side) -> String {
+        let name = side == .left ? "Left Joy-Con" : "Right Joy-Con"
+        switch links[side] ?? .searching {
+        case .searching:
+            return "\(name): hold SYNC until the lights run"
+        case .connecting:
+            return "\(name): connecting"
+        case .connected(let id, _, _) where !isApproved(id):
+            return "\(name): waiting for you to allow it"
+        case .connected(_, let battery, let rate):
+            return "\(name): connected\(battery.map { ", battery \($0)" } ?? ""), \(rate) updates/s"
+        }
     }
 
     /// Whether a Joy-Con that may control the Mac is connected.
@@ -174,8 +195,8 @@ final class Bridge: ObservableObject {
         }
     }
 
-    func testRumble() {
-        central.play(.full, for: 0.6)
+    func testRumble(on sides: [Side] = Side.allCases) {
+        central.play(.full, for: 0.6, on: sides)
     }
 
     func showLog() {
