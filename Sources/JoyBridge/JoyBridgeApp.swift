@@ -30,6 +30,7 @@ struct JoyBridgeMenu: View {
 
     var body: some View {
         if let problem = bridge.problem { Text(problem) }
+        if !bridge.isAllowed { Button("Open Accessibility Settings…", action: Accessibility.openSettings) }
         ForEach(Side.allCases, id: \.self) { side in
             Text(describe(side))
         }

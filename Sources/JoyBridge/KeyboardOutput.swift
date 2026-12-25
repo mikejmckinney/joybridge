@@ -32,11 +32,6 @@ final class KeyboardOutput: Output {
         mapper = try InputMapper(map, mouseMode: mouseMode, gyroAiming: gyroAiming)
     }
 
-    /// macOS drops the events this class posts until the user allows them.
-    static func isAllowed(askingUser ask: Bool) -> Bool {
-        AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): ask] as CFDictionary)
-    }
-
     func update(_ state: GamepadState) {
         mapper.update(state).forEach(post)
         if mapper.isPointerActive, pointerTimer == nil { startPointerTimer() }

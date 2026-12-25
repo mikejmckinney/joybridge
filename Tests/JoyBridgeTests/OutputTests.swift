@@ -475,7 +475,7 @@ final class KeyboardOutputTests: XCTestCase {
     private var output: KeyboardOutput!
 
     override func setUpWithError() throws {
-        try XCTSkipUnless(KeyboardOutput.isAllowed(askingUser: false), "needs the Accessibility permission")
+        try XCTSkipUnless(Accessibility.isAllowed(askingUser: false), "needs the Accessibility permission")
         output = try KeyboardOutput(.standard)
     }
 
