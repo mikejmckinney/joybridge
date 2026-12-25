@@ -26,6 +26,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Main can hold a mix of changes that no pull request has tested together,
+      # and installed copies take a release without asking.
+      - name: Unit tests
+        run: swift test
       - name: Build and sign
         env:
           RELEASE_KIT: ${{ secrets.RELEASE_KIT }}

@@ -120,7 +120,11 @@ final class Bridge: ObservableObject {
             keyMap = try KeyMap.load(from: Data(contentsOf: keyMapURL))
         } catch {
             Log.write("key map: \(error.localizedDescription)")
-            keyMapProblem = "\(error.localizedDescription) Using the defaults."
+            // The next change in the settings window writes over the file.
+            let backup = keyMapURL.appendingPathExtension("bak")
+            try? FileManager.default.removeItem(at: backup)
+            try? FileManager.default.copyItem(at: keyMapURL, to: backup)
+            keyMapProblem = "\(error.localizedDescription) Using the defaults. Your file is kept as keymap.json.bak."
         }
     }
 
