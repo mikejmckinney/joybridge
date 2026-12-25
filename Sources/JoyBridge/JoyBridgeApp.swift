@@ -12,11 +12,21 @@ struct JoyBridgeApp: App {
             Image(systemName: bridge.isConnected ? "gamecontroller.fill" : "gamecontroller")
                 .accessibilityLabel("JoyBridge")
         }
+        Window("JoyBridge Settings", id: Self.settings) {
+            SettingsView(bridge: bridge)
+        }
+        .windowResizability(.contentSize)
+        .defaultSize(width: 500, height: 700)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
     }
+
+    static let settings = "settings"
 }
 
 struct JoyBridgeMenu: View {
     @ObservedObject var bridge: Bridge
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         if let problem = bridge.problem { Text(problem) }
@@ -31,16 +41,32 @@ struct JoyBridgeMenu: View {
             }
             .pickerStyle(.inline)
         }
+        if bridge.outputKind == .keyboard {
+            Toggle("Mouse Mode", isOn: Binding(get: { bridge.isMouseModeOn }, set: bridge.setMouseMode))
+        }
+        Toggle("Gyro Aiming", isOn: Binding(get: { bridge.isGyroOn }, set: bridge.setGyro))
+        if bridge.outputKind == .gamepad {
+            Button("Match Gyro to Game…", action: bridge.matchGyro)
+                .disabled(!bridge.canMatchGyro)
+        }
         Toggle("Pause", isOn: Binding(get: { bridge.isPaused }, set: bridge.setPaused))
         Divider()
-        Button("Edit Key Map…", action: bridge.editKeyMap)
-        Button("Reload Key Map", action: bridge.reloadKeyMap)
+        Button("Settings…") {
+            openWindow(id: JoyBridgeApp.settings)
+            NSApp.activate()
+        }
+        .keyboardShortcut(",")
+        Button("Test Rumble", action: bridge.testRumble)
+            .disabled(!bridge.isConnected)
         Button("Reconnect Without SYNC…", action: bridge.rememberThisMac)
             .disabled(!bridge.isConnected)
         Button("Forget Joy-Cons", action: bridge.forgetJoyCons)
             .disabled(!bridge.hasApprovedJoyCons)
         Button("Show Log", action: bridge.showLog)
         Divider()
+        if let updater = bridge.updater {
+            Button("Check for Updates…", action: updater.check)
+        }
         Button("Quit JoyBridge") { NSApp.terminate(nil) }
             .keyboardShortcut("q")
     }
@@ -54,9 +80,8 @@ struct JoyBridgeMenu: View {
             return "\(name): connecting"
         case .connected(let id, _, _) where !bridge.isApproved(id):
             return "\(name): waiting for you to allow it"
-        case .connected(_, let volts, let rate):
-            let battery = volts.map { String(format: ", battery %.2f V", $0) } ?? ""
-            return "\(name): connected, \(rate) updates/s\(battery)"
+        case .connected(_, let battery, let rate):
+            return "\(name): connected\(battery.map { ", battery \($0)" } ?? ""), \(rate) updates/s"
         }
     }
 }

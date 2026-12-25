@@ -13,8 +13,14 @@ final class GamepadOutput: Output {
     private static let entitlement = "com.apple.developer.hid.virtual.device"
 
     private let device: HIDVirtualDevice
-    private let requests = RequestHandler()
+    private let requests: RequestHandler
     private let reports: AsyncStream<Data>.Continuation
+    private var nextMove: Timer?
+    /// Aims with the right stick when set.
+    var gyro: GyroStick?
+    /// Measures the game when set, instead of passing input on.
+    var match: GyroMatch?
+    var onMatch: (GyroMatch.Progress) -> Void = { _ in }
 
     /// Whether this build carries the entitlement.
     static let isEntitled: Bool = {
@@ -22,7 +28,11 @@ final class GamepadOutput: Output {
         return SecTaskCopyValueForEntitlement(task, entitlement as CFString, nil) as? Bool ?? false
     }()
 
-    init() throws {
+    /// - Parameters:
+    ///   - gyro: aims with the right stick when set.
+    ///   - onRumble: called on the main queue when a game wants the controller
+    ///     to shake.
+    init(gyro: GyroStick?, onRumble: @escaping (Rumble, TimeInterval) -> Void) throws {
         let properties = HIDVirtualDevice.Properties(
             descriptor: XboxReport.descriptor,
             vendorID: XboxReport.vendorID,
@@ -32,6 +42,8 @@ final class GamepadOutput: Output {
         )
         guard let device = HIDVirtualDevice(properties: properties) else { throw GamepadNotAllowed() }
         self.device = device
+        self.gyro = gyro
+        requests = RequestHandler(onRumble: onRumble)
 
         let (stream, continuation) = AsyncStream<Data>.makeStream()
         reports = continuation
@@ -48,20 +60,47 @@ final class GamepadOutput: Output {
     }
 
     func update(_ state: GamepadState) {
-        reports.yield(XboxReport.encode(state))
+        nextMove?.invalidate()
+        nextMove = nil
+        let now = ProcessInfo.processInfo.systemUptime
+        if let (report, progress) = match?.update(state, now: now) {
+            reports.yield(report)
+            if progress != .running, progress != .step { match = nil }
+            return onMatch(progress)
+        }
+        let rightStick = gyro?.rightStick(state, now: now)
+        reports.yield(XboxReport.encode(state, rightStick: rightStick))
+        guard let end = gyro?.movesUntil else { return }
+        // The next report normally gets here first and cancels this.
+        let timer = Timer(timeInterval: max(0, end - now), repeats: false) { [weak self] _ in self?.update(state) }
+        RunLoop.main.add(timer, forMode: .common)
+        nextMove = timer
     }
 
     func stop() {
+        match = nil
         update(GamepadState())
         reports.finish()
     }
 }
 
-/// The gamepad has no rumble or settings, so there is nothing to answer.
-private final class RequestHandler: HIDVirtualDeviceDelegate {
+/// Receives what games send to the gamepad. Rumble is all it understands.
+/// Unchecked, because `onRumble` never changes and only runs on the main queue.
+private final class RequestHandler: HIDVirtualDeviceDelegate, @unchecked Sendable {
+    private let onRumble: (Rumble, TimeInterval) -> Void
+
+    init(onRumble: @escaping (Rumble, TimeInterval) -> Void) {
+        self.onRumble = onRumble
+    }
+
     func hidVirtualDevice(
         _ device: HIDVirtualDevice, receivedSetReportRequestOfType type: HIDReportType, id: HIDReportID?, data: Data
-    ) throws {}
+    ) throws {
+        // Apple doesn't document whether the data starts with the report ID.
+        let report = data.count == 8 ? Data([3]) + data : data
+        guard type == .output, let (rumble, duration) = XboxReport.decodeRumble(report) else { return }
+        DispatchQueue.main.async { [onRumble] in onRumble(rumble, duration) }
+    }
 
     func hidVirtualDevice(
         _ device: HIDVirtualDevice, receivedGetReportRequestOfType type: HIDReportType, id: HIDReportID?, maxSize: size_t

@@ -8,6 +8,21 @@ public enum GATT {
     public static let input = "ab7de9be-89fe-49ad-828f-118f09df7fd2"
     public static let command = "649d4ac9-8eb7-4e6c-af44-1ea54fe5f005"
     public static let response = "c765a961-d9d8-4d36-a20a-5315b111836a"
+
+    /// Input report 0x07 or 0x08. Only its battery level is used.
+    public static func status(_ side: Side) -> String {
+        switch side {
+        case .left: "cc1bbbb5-7354-4d32-a716-a81cb241a32a"
+        case .right: "d5a9e01e-2ffc-4cca-b20c-8b67142bf442"
+        }
+    }
+
+    public static func rumble(_ side: Side) -> String {
+        switch side {
+        case .left: "289326cb-a471-485d-a8f4-240c14f18241"
+        case .right: "fa19b0fb-cd1f-46a7-84a1-bbb09e00c149"
+        }
+    }
 }
 
 public enum Side: String, CaseIterable, Sendable {
@@ -93,6 +108,13 @@ public struct Command: Equatable, Sendable {
     static func enableFeatures(_ mask: UInt8) -> Command {
         Command(id: 0x0C, subcommand: 0x04, payload: [mask, 0, 0, 0])
     }
+
+    /// SDL and JoyCon2Mac send these bytes before using vibration. What they
+    /// set isn't known.
+    static let prepareVibration = Command(
+        id: 0x0A, subcommand: 0x08,
+        payload: [0x01] + [UInt8](repeating: 0xFF, count: 8) + [0x35, 0x00, 0x46] + [UInt8](repeating: 0, count: 8)
+    )
 
     static func setPlayerLEDs(_ pattern: UInt8) -> Command {
         Command(id: 0x09, subcommand: 0x07, payload: [pattern, 0, 0, 0, 0, 0, 0, 0])

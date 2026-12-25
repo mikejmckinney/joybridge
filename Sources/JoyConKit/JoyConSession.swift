@@ -28,6 +28,7 @@ public final class JoyConSession {
 
     private let clock: () -> TimeInterval
     private var calibration = StickCalibration.typical
+    private var rotationBias = SIMD3<Float>.zero
     private var waiting: [Request] = []
     private var current: Request?
     private var attempts = 0
@@ -43,7 +44,11 @@ public final class JoyConSession {
     public func start() {
         readCalibration(at: StickCalibration.factoryAddress, parse: StickCalibration.init(factory:))
         readCalibration(at: StickCalibration.userAddress, parse: StickCalibration.init(user:))
+        read(rotationBiasAddress, name: "gyro calibration") { session, block in
+            if let bias = parseRotationBias(block) { session.rotationBias = bias }
+        }
         enqueue(.setFeatureMask(Self.features)) { _ in }
+        enqueue(.prepareVibration) { _ in }
         enqueue(.enableFeatures(Self.features)) { [weak self] reply in
             guard let self else { return }
             guard reply != nil else { return self.onFailure() }
@@ -91,7 +96,9 @@ public final class JoyConSession {
     /// Nil until setup is done, and for reports too short to decode.
     public func receiveInput(_ data: Data) -> JoyConInput? {
         guard isReady else { return nil }
-        guard let input = JoyConInput(report: data, side: side, calibration: calibration) else { return nil }
+        guard let input = JoyConInput(
+            report: data, side: side, calibration: calibration, rotationBias: rotationBias
+        ) else { return nil }
         lastInputAt = clock()
         return input
     }
@@ -127,13 +134,19 @@ public final class JoyConSession {
     }
 
     private func readCalibration(at address: UInt32, parse: @escaping (FlashBlock) -> StickCalibration?) {
+        read(address, name: "stick calibration") { session, block in
+            if let calibration = parse(block) { session.calibration = calibration }
+        }
+    }
+
+    private func read(_ address: UInt32, name: String, completion: @escaping (JoyConSession, FlashBlock) -> Void) {
         enqueue(.readFlash(address)) { [weak self] reply in
             guard let self else { return }
             guard let block = reply.flatMap(FlashBlock.init) else {
-                self.onLog("stick calibration at \(String(address, radix: 16)) could not be read")
+                self.onLog("\(name) at \(String(address, radix: 16)) could not be read")
                 return
             }
-            if let calibration = parse(block) { self.calibration = calibration }
+            completion(self, block)
         }
     }
 

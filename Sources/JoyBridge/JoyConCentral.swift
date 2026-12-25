@@ -8,9 +8,11 @@ final class JoyConCentral: NSObject {
     enum LinkState: Equatable {
         case searching
         case connecting
-        case connected(id: UUID, volts: Double?, reportsPerSecond: Int)
+        case connected(id: UUID, battery: String?, reportsPerSecond: Int)
     }
 
+    /// Whether a Joy-Con may control the Mac.
+    var isApproved: (UUID) -> Bool = { _ in false }
     var onReady: (Side, UUID) -> Void = { _, _ in }
     var onInput: (Side, UUID, JoyConInput) -> Void = { _, _, _ in }
     /// Runs four times a second.
@@ -24,9 +26,15 @@ final class JoyConCentral: NSObject {
         var id: UUID { peripheral.identifier }
         let startedAt = ProcessInfo.processInfo.systemUptime
         var command: CBCharacteristic?
-        var volts: Double?
+        var rumble: CBCharacteristic?
+        var battery = Battery()
+        /// Holds the battery level. Read now and then, because subscribing to
+        /// it would double what the Joy-Con sends.
+        var status: CBCharacteristic?
+        var statusReadAt: TimeInterval = 0
         var reports = 0
         var reportsPerSecond = 0
+        var loggedRate = 0
 
         init(peripheral: CBPeripheral, side: Side) {
             self.peripheral = peripheral
@@ -35,15 +43,21 @@ final class JoyConCentral: NSObject {
     }
 
     private static let setupLimit: TimeInterval = 15
+    private static let batteryInterval: TimeInterval = 60
 
     private var manager: CBCentralManager!
-    private var links: [Side: Link] = [:]
+    private var links: [Side: Link] = [:] {
+        didSet { keepAwake(!links.isEmpty) }
+    }
+    private var activity: NSObjectProtocol?
     private var ignored: Set<UUID> = []
     private var lastRateUpdate = ProcessInfo.processInfo.systemUptime
 
     /// The address a Joy-Con paired with this Mac calls for. Read once
     /// Bluetooth is on, because macOS hides it until the user allows access.
     private var macAddress: BluetoothAddress?
+    private var rumblePlayer = RumblePlayer()
+    private var rumbleTimer: Timer?
 
     func start() {
         manager = CBCentralManager(delegate: self, queue: .main)
@@ -55,7 +69,7 @@ final class JoyConCentral: NSObject {
     func state(of side: Side) -> LinkState {
         guard let link = links[side] else { return .searching }
         guard link.session.isReady else { return .connecting }
-        return .connected(id: link.id, volts: link.volts, reportsPerSecond: link.reportsPerSecond)
+        return .connected(id: link.id, battery: link.battery.summary, reportsPerSecond: link.reportsPerSecond)
     }
 
     /// Why Bluetooth can't be used, or nil when it can.
@@ -95,6 +109,42 @@ final class JoyConCentral: NSObject {
         }
     }
 
+    /// Shakes the Joy-Cons that may control the Mac, replacing any rumble still
+    /// playing.
+    func play(_ rumble: Rumble, for duration: TimeInterval) {
+        rumblePlayer.play(rumble, for: duration, now: ProcessInfo.processInfo.systemUptime)
+        guard rumbleTimer == nil else { return }
+        let timer = Timer(timeInterval: RumblePlayer.interval, repeats: true) { [weak self] _ in self?.sendRumble() }
+        RunLoop.main.add(timer, forMode: .common)
+        rumbleTimer = timer
+    }
+
+    private func sendRumble() {
+        guard let packet = rumblePlayer.nextPacket(now: ProcessInfo.processInfo.systemUptime) else {
+            rumbleTimer?.invalidate()
+            rumbleTimer = nil
+            return
+        }
+        for link in links.values where link.session.isReady && isApproved(link.id) {
+            guard let rumble = link.rumble else { continue }
+            link.peripheral.writeValue(Data(packet), for: rumble, type: .withoutResponse)
+        }
+    }
+
+    /// macOS talks to a Joy-Con every 30 ms, which limits it to 33 updates a
+    /// second. This asks for less. Apple documents the request only for Macs
+    /// that act as the accessory, so check that it is still what we expect.
+    private func askForSpeed(_ peripheral: CBPeripheral) {
+        let request = NSSelectorFromString("setDesiredConnectionLatency:forPeripheral:")
+        guard let method = class_getInstanceMethod(CBCentralManager.self, request),
+              let encoding = method_getTypeEncoding(method), String(cString: encoding) == "v32@0:8q16@24"
+        else { return Log.write("this macOS has no request for a faster connection") }
+        typealias SetLatency = @convention(c) (CBCentralManager, Selector, Int, CBPeripheral) -> Void
+        let low = CBPeripheralManagerConnectionLatency.low.rawValue
+        unsafeBitCast(method_getImplementation(method), to: SetLatency.self)(manager, request, low, peripheral)
+        Log.write("asked for a faster connection")
+    }
+
     private func scan() {
         guard manager.state == .poweredOn else { return }
         guard links.count < Side.allCases.count else { return manager.stopScan() }
@@ -114,15 +164,35 @@ final class JoyConCentral: NSObject {
             } else if link.session.hasStalled {
                 Log.write("\(side): stopped sending input, reconnecting")
                 drop(link)
+            } else if link.session.isReady, now - link.statusReadAt >= Self.batteryInterval, let status = link.status {
+                link.statusReadAt = now
+                link.peripheral.readValue(for: status)
             }
         }
         guard now - lastRateUpdate >= 1 else { return }
-        for link in links.values {
+        for (side, link) in links {
             link.reportsPerSecond = Int((Double(link.reports) / (now - lastRateUpdate)).rounded())
+            if abs(link.reportsPerSecond - link.loggedRate) >= 10 {
+                link.loggedRate = link.reportsPerSecond
+                Log.write("\(side): \(link.loggedRate) updates/s")
+            }
             link.reports = 0
         }
         lastRateUpdate = now
         onChange()
+    }
+
+    /// macOS slows down an app that has no window in front, which would delay
+    /// every button press. The Mac itself may still sleep.
+    private func keepAwake(_ isNeeded: Bool) {
+        if isNeeded, activity == nil {
+            activity = ProcessInfo.processInfo.beginActivity(
+                options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical], reason: "Passing on Joy-Con input"
+            )
+        } else if !isNeeded, let running = activity {
+            ProcessInfo.processInfo.endActivity(running)
+            activity = nil
+        }
     }
 
     private func drop(_ link: Link) {
@@ -179,6 +249,7 @@ extension JoyConCentral: CBCentralManagerDelegate {
         }
         link.session.onReady = { [weak self] in
             Log.write("\(side): ready")
+            self?.askForSpeed(peripheral)
             self?.onReady(side, peripheral.identifier)
             self?.onChange()
         }
@@ -219,21 +290,28 @@ extension JoyConCentral: CBPeripheralDelegate {
             Log.write("\(link.session.side): no controller service, \(error?.localizedDescription ?? "no error")")
             return drop(link)
         }
-        let wanted = [GATT.input, GATT.command, GATT.response].map { CBUUID(string: $0) }
+        let wanted = [GATT.input, GATT.command, GATT.response, GATT.rumble(link.session.side), GATT.status(link.session.side)].map { CBUUID(string: $0) }
         peripheral.discoverCharacteristics(wanted, for: service)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
         guard let link = link(for: peripheral) else { return }
-        let found = service.characteristics ?? []
-        guard let command = found.first(where: { $0.uuid == CBUUID(string: GATT.command) }), found.count == 3 else {
+        let found = Dictionary(
+            (service.characteristics ?? []).map { ($0.uuid, $0) }, uniquingKeysWith: { first, _ in first }
+        )
+        guard let command = found[CBUUID(string: GATT.command)],
+              let input = found[CBUUID(string: GATT.input)],
+              let response = found[CBUUID(string: GATT.response)]
+        else {
             Log.write("\(link.session.side): characteristics missing, \(error?.localizedDescription ?? "no error")")
             return drop(link)
         }
         link.command = command
-        for characteristic in found where characteristic !== command {
-            peripheral.setNotifyValue(true, for: characteristic)
-        }
+        link.rumble = found[CBUUID(string: GATT.rumble(link.session.side))]
+        link.status = found[CBUUID(string: GATT.status(link.session.side))]
+        if link.rumble == nil { Log.write("\(link.session.side): no vibration characteristic, rumble is off") }
+        peripheral.setNotifyValue(true, for: input)
+        peripheral.setNotifyValue(true, for: response)
     }
 
     func peripheral(
@@ -248,12 +326,21 @@ extension JoyConCentral: CBPeripheralDelegate {
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
-        guard let link = link(for: peripheral), let data = characteristic.value else { return }
+        guard let link = link(for: peripheral) else { return }
+        if characteristic === link.status {
+            link.battery.update(status: characteristic.value ?? Data())
+            Log.write("""
+                \(link.session.side): battery level \(link.battery.level.map(String.init) ?? "unknown") of 9, \
+                \(link.battery.volts) V, \(error?.localizedDescription ?? "no error")
+                """)
+            return
+        }
+        guard let data = characteristic.value else { return }
         if characteristic.uuid == CBUUID(string: GATT.response) {
             link.session.receiveResponse(data)
         } else if let input = link.session.receiveInput(data) {
             link.reports += 1
-            link.volts = input.batteryVolts
+            link.battery.update(volts: input.batteryVolts)
             onInput(link.session.side, link.id, input)
         }
     }

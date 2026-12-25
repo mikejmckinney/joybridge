@@ -18,7 +18,9 @@ final class GamepadStateTests: XCTestCase {
     func testDisconnectReleasesOnlyThatSide() {
         var both = state([.a, .up], left: SIMD2(1, 0), right: SIMD2(0, 1))
         both.clear(.left)
-        XCTAssertEqual(both, state([.a], right: SIMD2(0, 1)))
+        XCTAssertEqual(both.buttons, .a)
+        XCTAssertEqual(both.leftStick, .zero)
+        XCTAssertEqual(both.rightStick, SIMD2(0, 1))
     }
 }
 
@@ -42,14 +44,27 @@ final class InputMapperTests: XCTestCase {
     }
 
     func testPointerFollowsTheStickInScreenCoordinates() throws {
-        let mapper = try InputMapper(.standard)
-        XCTAssertEqual(mapper.pointerVelocity(state(right: SIMD2(0, 1))), SIMD2(0, -1200))
-        XCTAssertEqual(mapper.pointerVelocity(state(right: SIMD2(0.1, 0))), .zero, "inside the dead zone")
-        XCTAssertEqual(mapper.pointerVelocity(state(left: SIMD2(1, 0))), .zero, "the left stick presses keys")
+        var mapper = try InputMapper(.standard)
+        _ = mapper.update(state(right: SIMD2(0, 1)))
+        XCTAssertEqual(mapper.advance(by: 0.5).move, SIMD2(0, -600))
+        _ = mapper.update(state(right: SIMD2(0.1, 0)))
+        XCTAssertFalse(mapper.isPointerActive, "inside the dead zone")
+        _ = mapper.update(state(left: SIMD2(1, 0)))
+        XCTAssertFalse(mapper.isPointerActive, "the left stick presses keys")
     }
 
     func testKeyMapSurvivesTheFile() throws {
-        XCTAssertEqual(try KeyMap.load(from: KeyMap.standard.json()), .standard)
+        let json = try KeyMap.standard.json()
+        XCTAssertEqual(try KeyMap.load(from: json), .standard)
+        XCTAssertTrue(String(decoding: json, as: UTF8.self).contains("\"sensorSpeed\" : 0.7"))
+    }
+
+    func testOlderKeyMapGetsTheNewSettings() throws {
+        let map = try KeyMap.load(from: Data(
+            #"{"buttons": {}, "leftStick": {}, "rightStick": {}, "mouseSpeed": 1}"#.utf8
+        ))
+        XCTAssertEqual(map.gyroButton, "zl")
+        XCTAssertEqual(map.sensorSpeed, KeyMap.standard.sensorSpeed)
     }
 
     func testMistakesNameTheCulprit() {
@@ -76,13 +91,239 @@ final class InputMapperTests: XCTestCase {
     }
 }
 
+/// A right Joy-Con lying on its side on a desk.
+private func onDesk(
+    _ buttons: Buttons = [], stick: SIMD2<Float> = .zero, x: UInt16 = 0, y: UInt16 = 0, distance: UInt16 = 20
+) -> GamepadState {
+    var state = GamepadState()
+    let mouse = MouseSample(x: x, y: y, distance: distance)
+    state.apply(JoyConInput(buttons: buttons, stick: stick, batteryVolts: 4, mouse: mouse), from: .right)
+    return state
+}
+
+final class KeyMapListTests: XCTestCase {
+    /// The settings window offers these lists, so a name the app doesn't know
+    /// would break the user's key map.
+    func testEveryOfferedNameWorks() throws {
+        var map = KeyMap.standard
+        for button in KeyMap.buttons(on: .left) + KeyMap.buttons(on: .right) {
+            map.buttons = [button: "a"]
+            map.gyroButton = button
+            XCTAssertNoThrow(try InputMapper(map), button)
+        }
+        for key in KeyMap.keyGroups.joined() {
+            map.buttons = ["a": key]
+            XCTAssertNoThrow(try InputMapper(map), key)
+        }
+        XCTAssertEqual(KeyMap.buttons(on: .left).count + KeyMap.buttons(on: .right).count, 23)
+        XCTAssertEqual(KeyMap.keyGroups.joined().count, Set(KeyMap.keyGroups.joined()).count)
+        XCTAssertEqual(KeyMap.keyGroups.joined().count, 79, "every key the app knows")
+    }
+}
+
+final class KeyMapLimitTests: XCTestCase {
+    private let numbers: [(name: String, path: WritableKeyPath<KeyMap, Float>, range: ClosedRange<Float>)] = [
+        ("mouseSpeed", \.mouseSpeed, KeyMap.mouseSpeeds), ("scrollSpeed", \.scrollSpeed, KeyMap.scrollSpeeds),
+        ("sensorSpeed", \.sensorSpeed, KeyMap.sensorSpeeds), ("gyroSpeed", \.gyroSpeed, KeyMap.gyroSpeeds),
+        ("gyroStickSpeed", \.gyroStickSpeed, KeyMap.gyroStickSpeeds),
+        ("gyroStickStart", \.gyroStickStart, KeyMap.gyroStickStarts),
+        ("gyroStickFullTurn", \.gyroStickFullTurn, KeyMap.gyroStickFullTurns),
+    ]
+
+    func testNumbersOutsideTheirRangeArePulledIn() throws {
+        XCTAssertEqual(KeyMap.standard.withinLimits(), .standard)
+        for (name, path, range) in numbers {
+            for (typed, kept) in [(1e12, range.upperBound), (-1e12, range.lowerBound)] as [(Float, Float)] {
+                var map = KeyMap.standard
+                map[keyPath: path] = typed
+                XCTAssertEqual(map.withinLimits()[keyPath: path], kept, name)
+                XCTAssertEqual(try KeyMap.load(from: map.json())[keyPath: path], kept, "\(name) from a file")
+            }
+            var map = KeyMap.standard
+            map[keyPath: path] = .nan
+            XCTAssertEqual(map.withinLimits(), .standard, name)
+        }
+    }
+
+    func testNoSpeedCanOverflowAMove() throws {
+        var map = KeyMap.standard
+        map.scrollSpeed = 1e12
+        map.mouseSpeed = 1e12
+        var mapper = try InputMapper(map, mouseMode: true)
+        _ = mapper.update(onDesk(stick: SIMD2(0, 1)))
+        XCTAssertEqual(mapper.advance(by: 0.1).scroll.y, 30000)
+        _ = mapper.update(onDesk(stick: SIMD2(1, 0), distance: 3000))
+        XCTAssertEqual(mapper.advance(by: 0.1).move.x, 30000)
+    }
+}
+
+final class MouseModeTests: XCTestCase {
+    private var mapper: InputMapper!
+
+    override func setUpWithError() throws { mapper = try InputMapper(.standard, mouseMode: true) }
+
+    /// Runs the pointer for one 30 ms report and returns each step.
+    private func steps(after state: GamepadState) -> [SIMD2<Float>] {
+        _ = mapper.update(state)
+        return (0..<4).map { _ in mapper.advance(by: 0.0075).move }
+    }
+
+    func testMovementIsSmoothAndNoneIsLost() {
+        var steps: [SIMD2<Float>] = []
+        for report in 0...20 { steps += self.steps(after: onDesk(x: UInt16(report) * 50)) }
+        for _ in 0..<10 { steps += self.steps(after: onDesk(x: 1000)) }
+        XCTAssertEqual(steps.reduce(.zero, +).x, 1000 * 0.7, accuracy: 1)
+        XCTAssertLessThanOrEqual(steps.map(\.x).max()!, 14, "a report is worth 35 points and must not land at once")
+    }
+
+    func testPositionWrapsAround() {
+        _ = steps(after: onDesk(x: 65500, y: 10))
+        var moved = SIMD2<Float>.zero
+        for _ in 0..<20 { moved += steps(after: onDesk(x: 64, y: 65436)).reduce(.zero, +) }
+        XCTAssertEqual(moved.x, 70, accuracy: 1)
+        XCTAssertEqual(moved.y, -77, accuracy: 1)
+    }
+
+    func testLiftingAndPuttingDownDoesNotMove() {
+        _ = steps(after: onDesk(x: 100))
+        XCTAssertEqual(steps(after: onDesk(x: 100, distance: 3000)).reduce(.zero, +), .zero)
+        XCTAssertEqual(steps(after: onDesk(x: 9000)).reduce(.zero, +), .zero)
+    }
+
+    func testDistanceBetweenTheLimitsKeepsTheMode() {
+        let click = HostInputChange(input: .mouse(.left), isDown: true)
+        XCTAssertEqual(mapper.update(onDesk(.r, distance: 600)).first?.input, .key(3), "not a mouse yet")
+        _ = mapper.update(onDesk())
+        XCTAssertEqual(mapper.update(onDesk(.r, distance: 600)), [click], "still a mouse")
+    }
+
+    func testButtonsClickOnlyOnASurface() {
+        XCTAssertEqual(mapper.update(onDesk([.r, .a])).map(\.input).contains(.mouse(.left)), true)
+        XCTAssertEqual(mapper.update(onDesk(.zr)).last, HostInputChange(input: .mouse(.right), isDown: true))
+        let lifted = mapper.update(onDesk(.r, distance: 3000))
+        XCTAssertTrue(lifted.contains(HostInputChange(input: .key(3), isDown: true)), "R is F again")
+        XCTAssertTrue(lifted.contains(HostInputChange(input: .mouse(.right), isDown: false)))
+    }
+
+    func testAHeldButtonKeepsItsMeaning() {
+        let click = { HostInputChange(input: .mouse($0), isDown: $1) }
+        XCTAssertEqual(mapper.update(onDesk(.zr)), [click(.right, true)])
+        XCTAssertEqual(mapper.update(onDesk(.zr, distance: 3000)), [], "lifted, still held")
+        XCTAssertEqual(mapper.update(onDesk(.zr)), [], "put down, still held")
+        XCTAssertEqual(mapper.update(onDesk(distance: 3000)), [click(.right, false)])
+
+        XCTAssertEqual(mapper.update(onDesk(.zr, distance: 3000)), [click(.left, true)], "pressed in the air")
+        XCTAssertEqual(mapper.update(onDesk(.zr)), [])
+        XCTAssertEqual(mapper.update(onDesk()), [click(.left, false)])
+    }
+
+    func testAButtonWithNoKeyDoesNotClickWhenPutDown() throws {
+        var map = KeyMap.standard
+        map.buttons["zr"] = nil
+        mapper = try InputMapper(map, mouseMode: true)
+        XCTAssertEqual(mapper.update(onDesk(.zr, distance: 3000)), [])
+        XCTAssertEqual(mapper.update(onDesk(.zr)), [], "held since before it was a mouse")
+        XCTAssertEqual(mapper.update(onDesk()), [])
+        XCTAssertEqual(mapper.update(onDesk(.zr)), [HostInputChange(input: .mouse(.right), isDown: true)])
+    }
+
+    func testStickScrollsInsteadOfMoving() {
+        _ = mapper.update(onDesk(stick: SIMD2(0, 1)))
+        let step = mapper.advance(by: 0.1)
+        XCTAssertEqual(step.scroll, SIMD2(0, 120))
+        XCTAssertEqual(step.move, .zero)
+    }
+
+    func testNothingChangesWhileSwitchedOff() throws {
+        mapper = try InputMapper(.standard)
+        _ = steps(after: onDesk(x: 0))
+        XCTAssertEqual(steps(after: onDesk(x: 500)).reduce(.zero, +), .zero)
+        XCTAssertEqual(mapper.update(onDesk(.r)), [HostInputChange(input: .key(3), isDown: true)])
+    }
+
+    func testClickCounter() {
+        var counter = ClickCounter()
+        func press(_ button: MouseButton = .left, x: Float = 0, at time: TimeInterval) -> Int {
+            counter.press(button, at: SIMD2(x, 0), time: time, interval: 0.5)
+        }
+        XCTAssertEqual(press(at: 0), 1)
+        XCTAssertEqual(press(x: 3, at: 0.3), 2)
+        XCTAssertEqual(press(at: 0.6), 3)
+        XCTAssertEqual(press(at: 1.2), 1, "too late")
+        XCTAssertEqual(press(x: 50, at: 1.3), 1, "too far")
+        XCTAssertEqual(press(.right, x: 50, at: 1.4), 1, "another button")
+    }
+}
+
+final class GyroTests: XCTestCase {
+    private var mapper: InputMapper!
+    private var reports: UInt32 = 0
+
+    override func setUpWithError() throws { mapper = try InputMapper(.standard, gyroAiming: true) }
+
+    /// Turns the right Joy-Con for a second and returns how far the pointer went.
+    private func turn(
+        _ rotation: SIMD3<Float>, up: SIMD3<Float> = SIMD3(0, 0, 1), holding buttons: Buttons = .zl
+    ) -> SIMD2<Float> {
+        var moved = SIMD2<Float>.zero
+        var state = GamepadState()
+        state.apply(JoyConInput(buttons: buttons, stick: .zero, batteryVolts: 4), from: .left)
+        for _ in 0..<40 {
+            reports += 1
+            state.apply(
+                JoyConInput(
+                    buttons: [], stick: .zero, batteryVolts: 4, acceleration: up, rotation: rotation, counter: reports
+                ),
+                from: .right
+            )
+            _ = mapper.update(state)
+            for _ in 0..<4 { moved += mapper.advance(by: 0.00625).move }
+        }
+        return moved
+    }
+
+    private func assertMoved(_ moved: SIMD2<Float>, _ expected: SIMD2<Float>, line: UInt = #line) {
+        XCTAssertEqual(moved.x, expected.x, accuracy: 2, line: line)
+        XCTAssertEqual(moved.y, expected.y, accuracy: 2, line: line)
+    }
+
+    func testTurningMovesThePointer() {
+        assertMoved(turn(SIMD3(0, 0, -10)), SIMD2(300, 0)) // right
+        assertMoved(turn(SIMD3(10, 0, 0)), SIMD2(0, -300)) // up
+        assertMoved(turn(SIMD3(0, 10, 0)), .zero) // rolling in place
+    }
+
+    func testTurningRightWorksWhilePointingAtTheCeiling() {
+        assertMoved(turn(SIMD3(0, -10, 0), up: SIMD3(0, 1, 0)), SIMD2(300, 0))
+    }
+
+    func testNeedsItsButton() throws {
+        assertMoved(turn(SIMD3(0, 0, -10), holding: []), .zero)
+        var map = KeyMap.standard
+        map.gyroButton = ""
+        mapper = try InputMapper(map, gyroAiming: true)
+        assertMoved(turn(SIMD3(0, 0, -10), holding: []), SIMD2(300, 0))
+        mapper = try InputMapper(map)
+        assertMoved(turn(SIMD3(0, 0, -10), holding: []), .zero)
+    }
+
+    func testSmallTremorIsDamped() {
+        XCTAssertLessThan(turn(SIMD3(0, 0, -0.3)).x, 2, "undamped, this would drift 9 points a second")
+    }
+
+    func testMovementStopsWhenReportsAreLate() {
+        _ = turn(SIMD3(0, 0, -10))
+        XCTAssertEqual(mapper.advance(by: 1).move.x, 30, accuracy: 8, "at most a tenth of a second more")
+        XCTAssertFalse(mapper.isPointerActive)
+    }
+}
+
 /// Runs reports through the gate and the key map, the way the app does.
 final class InputGateTests: XCTestCase {
     private let mine = UUID()
     private let stranger = UUID()
     private var gate = InputGate()
     private var mapper: InputMapper!
-    private var current = GamepadState()
 
     private let click = HostInput.mouse(.left)
     private let w = HostInput.key(13)
@@ -90,7 +331,6 @@ final class InputGateTests: XCTestCase {
     override func setUpWithError() throws {
         gate = InputGate(approved: [mine])
         mapper = try InputMapper(.standard)
-        current = GamepadState()
     }
 
     private func report(
@@ -101,14 +341,12 @@ final class InputGateTests: XCTestCase {
     }
 
     private func pass(_ state: GamepadState?) -> [HostInputChange] {
-        guard let state else { return [] }
-        current = state
-        return mapper.update(state)
+        state.map { mapper.update($0) } ?? []
     }
 
     func testUnknownJoyConDoesNothingUntilApproved() {
         XCTAssertEqual(report(.zr, stick: SIMD2(1, 0), from: stranger, .right, at: 0), [])
-        XCTAssertEqual(mapper.pointerVelocity(current), .zero)
+        XCTAssertFalse(mapper.isPointerActive)
 
         gate.approve(stranger)
         XCTAssertEqual(report(.zr, from: stranger, .right, at: 0.1), [HostInputChange(input: click, isDown: true)])
@@ -118,7 +356,7 @@ final class InputGateTests: XCTestCase {
         XCTAssertEqual(report(.zr, from: mine, .right, at: 0), [HostInputChange(input: click, isDown: true)])
         XCTAssertEqual(pass(gate.disconnect(.right)), [HostInputChange(input: click, isDown: false)])
         XCTAssertEqual(report(.zr, stick: SIMD2(1, 0), from: stranger, .right, at: 1), [])
-        XCTAssertEqual(mapper.pointerVelocity(current), .zero)
+        XCTAssertFalse(mapper.isPointerActive)
     }
 
     func testForgettingAppliesToTheNextReport() {
@@ -132,7 +370,7 @@ final class InputGateTests: XCTestCase {
         XCTAssertEqual(
             report(.zr, stick: SIMD2(1, 0), from: mine, .right, at: 0), [HostInputChange(input: click, isDown: true)]
         )
-        XCTAssertGreaterThan(mapper.pointerVelocity(current).x, 0)
+        XCTAssertGreaterThan(mapper.advance(by: 0.1).move.x, 0)
 
         // The right one goes quiet. The left one pushes its stick up at 0.1 s.
         var changes: [HostInputChange] = []
@@ -142,7 +380,7 @@ final class InputGateTests: XCTestCase {
             changes += pass(gate.releaseSilent(now: now))
         }
         XCTAssertEqual(changes, [HostInputChange(input: w, isDown: true), HostInputChange(input: click, isDown: false)])
-        XCTAssertEqual(mapper.pointerVelocity(current), .zero)
+        XCTAssertFalse(mapper.isPointerActive)
     }
 
     func testSteadyReportsAreNotSilence() {
@@ -164,7 +402,7 @@ final class XboxReportTests: XCTestCase {
     /// The descriptor tells macOS how long a report is, so the two must agree.
     func testDescriptorDescribesTheReport() {
         let descriptor = [UInt8](XboxReport.descriptor)
-        var index = 0, size = 0, count = 0, bits = 0, depth = 0
+        var index = 0, size = 0, count = 0, inputBits = 0, outputBits = 0, depth = 0
         while index < descriptor.count {
             let prefix = descriptor[index]
             let length = [0, 1, 2, 4][Int(prefix & 3)]
@@ -172,7 +410,8 @@ final class XboxReportTests: XCTestCase {
             switch prefix & 0xFC {
             case 0x74: size = value
             case 0x94: count = value
-            case 0x80: bits += size * count
+            case 0x80: inputBits += size * count
+            case 0x90: outputBits += size * count
             case 0xA0: depth += 1
             case 0xC0: depth -= 1
             default: break
@@ -180,7 +419,54 @@ final class XboxReportTests: XCTestCase {
             index += 1 + length
         }
         XCTAssertEqual(depth, 0)
-        XCTAssertEqual(bits / 8 + 1, XboxReport.encode(state()).count)
+        XCTAssertEqual(inputBits / 8 + 1, XboxReport.encode(state()).count)
+        XCTAssertEqual(outputBits / 8 + 1, Self.rumbleReport.count)
+    }
+
+    /// SDL's request for a strong heavy motor and a half-strength light one.
+    private static let rumbleReport = bytes("03 0f 00 00 64 32 ff 00 eb")
+
+    func testRumbleRequest() throws {
+        let request = try XCTUnwrap(XboxReport.decodeRumble(Data(Self.rumbleReport)))
+        XCTAssertEqual(request.rumble, Rumble(low: 1, high: 0.5))
+        XCTAssertEqual(request.duration, 601.8, accuracy: 0.001)
+        let lightOnly = try XCTUnwrap(XboxReport.decodeRumble(Data(bytes("03 01 00 00 64 32 0a 00 00"))))
+        XCTAssertEqual(lightOnly.rumble, Rumble(low: 0, high: 0.5), "motors outside the mask stay still")
+        XCTAssertEqual(lightOnly.duration, 0.1, accuracy: 0.001)
+        XCTAssertNil(XboxReport.decodeRumble(XboxReport.encode(state())))
+    }
+}
+
+final class RumbleTests: XCTestCase {
+    /// The silent packet a Switch 2 sends a right Joy-Con 2, from the same
+    /// recording as `FakeJoyCon`.
+    func testPacketLayoutMatchesTheConsole() {
+        let silent = Rumble.packet(counter: 0, first: (0x181, 0), second: (0x1E1, 0))
+        XCTAssertEqual(silent, bytes("00 50 8101101e00") + [UInt8](repeating: 0, count: 35))
+    }
+
+    /// The same request through SDL's `EncodeHDRumble` gives these five bytes.
+    func testFullStrengthMatchesSDL() {
+        XCTAssertEqual(Array(Rumble.full.packet(counter: 18)[1...6]), bytes("52 8715275171"))
+    }
+
+    func testRumbleEndsWithSilence() {
+        var player = RumblePlayer()
+        XCTAssertNil(player.nextPacket(now: 0))
+        player.play(.full, for: 0.02, now: 0)
+        XCTAssertEqual(player.nextPacket(now: 0), Rumble.full.packet(counter: 0))
+        XCTAssertEqual(player.nextPacket(now: 0.015), Rumble.full.packet(counter: 1))
+        XCTAssertEqual(player.nextPacket(now: 0.03), Rumble.off.packet(counter: 2))
+        XCTAssertNil(player.nextPacket(now: 0.045))
+    }
+
+    func testStoppingEarlySendsSilence() {
+        var player = RumblePlayer()
+        player.play(.full, for: 10, now: 0)
+        _ = player.nextPacket(now: 0)
+        player.play(.off, for: 0, now: 1)
+        XCTAssertEqual(player.nextPacket(now: 1), Rumble.off.packet(counter: 1))
+        XCTAssertNil(player.nextPacket(now: 1.015))
     }
 }
 
@@ -227,6 +513,66 @@ final class KeyboardOutputTests: XCTestCase {
         let end = try XCTUnwrap(CGEvent(source: nil)).location
         XCTAssertGreaterThan(abs(end.x - start.x), 150)
         XCTAssertEqual(end.y, start.y, accuracy: 1)
+    }
+
+    func testMouseSensorMovesThePointer() throws {
+        output = try KeyboardOutput(.standard, mouseMode: true)
+        let start = try XCTUnwrap(CGEvent(source: nil)).location
+        let step: UInt16 = start.x > 400 ? 0 &- 20 : 20
+        for index in 0..<20 {
+            output.update(onDesk(x: step &* UInt16(index)))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.03))
+        }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        let end = try XCTUnwrap(CGEvent(source: nil)).location
+        XCTAssertEqual(abs(end.x - start.x), 19 * 20 * 0.7, accuracy: 3)
+        XCTAssertEqual(end.y, start.y, accuracy: 1)
+    }
+
+    /// Uses the middle button, which does the least on the Mac running this.
+    func testQuickClicksMakeADoubleClick() throws {
+        output = try KeyboardOutput(.standard, mouseMode: true)
+        let events = try events(of: [.otherMouseDown, .otherMouseUp]) {
+            for buttons in [Buttons.rightStick, [], .rightStick, []] {
+                output.update(onDesk(buttons))
+                RunLoop.main.run(until: Date().addingTimeInterval(0.03))
+            }
+        }
+        XCTAssertEqual(events.map { $0.getIntegerValueField(.mouseEventClickState) }, [1, 1, 2, 2])
+    }
+
+    func testStickScrollsInMouseMode() throws {
+        output = try KeyboardOutput(.standard, mouseMode: true)
+        let events = try events(of: [.scrollWheel]) {
+            output.update(onDesk(stick: SIMD2(0, 1)))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+            output.update(onDesk())
+        }
+        let distance = events.reduce(0) { $0 + $1.getIntegerValueField(.scrollWheelEventPointDeltaAxis1) }
+        XCTAssertGreaterThan(distance, 120, "up is positive")
+    }
+
+    /// The events macOS delivers while `body` runs.
+    private func events(of types: [CGEventType], during body: () -> Void) throws -> [CGEvent] {
+        final class Recorder { var events: [CGEvent] = [] }
+        let recorder = Recorder()
+        let tap = CGEvent.tapCreate(
+            tap: .cgSessionEventTap, place: .tailAppendEventTap, options: .listenOnly,
+            eventsOfInterest: types.reduce(0) { $0 | 1 << CGEventMask($1.rawValue) },
+            callback: { _, _, event, recorder in
+                if let recorder, let copy = event.copy() {
+                    Unmanaged<Recorder>.fromOpaque(recorder).takeUnretainedValue().events.append(copy)
+                }
+                return Unmanaged.passUnretained(event)
+            },
+            userInfo: Unmanaged.passUnretained(recorder).toOpaque()
+        )
+        guard let tap else { throw XCTSkip("macOS refused an event tap") }
+        defer { CFMachPortInvalidate(tap) }
+        CFRunLoopAddSource(CFRunLoopGetMain(), CFMachPortCreateRunLoopSource(nil, tap, 0), .commonModes)
+        body()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        return recorder.events
     }
 
     /// A third of full tilt moves less than half a point per event.

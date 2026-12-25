@@ -12,21 +12,24 @@ final class KeyboardOutput: Output {
     private static let pointerInterval = 1.0 / 120
     /// A longer stall moves the pointer no further than this, so it can't leap.
     private static let longestStep = 0.1
+    /// How long the timer outlives the last movement. A mouse moves in short
+    /// bursts, and picking up the pointer's position again each time loses some.
+    private static let idleLimit = 0.25
 
     private let source = CGEventSource(stateID: .hidSystemState)
     private var mapper: InputMapper
-    private var state = GamepadState()
+    private var clicks = ClickCounter()
+    private var clickCounts: [MouseButton: Int] = [:]
     private var pointerTimer: Timer?
     private var pointerMovedAt: TimeInterval = 0
+    private var pointerActiveAt: TimeInterval = 0
     /// Where the pointer is during a stick movement. macOS reports a position
     /// late, so reading it back between events would lose some of them.
     private var pointer = CGPoint.zero
-    /// Movement too small to post yet. Events carry whole points only.
-    private var pointerRemainder = SIMD2<Float>.zero
     private var heldMouseButtons: [MouseButton] = []
 
-    init(_ map: KeyMap) throws {
-        mapper = try InputMapper(map)
+    init(_ map: KeyMap, mouseMode: Bool = false, gyroAiming: Bool = false) throws {
+        mapper = try InputMapper(map, mouseMode: mouseMode, gyroAiming: gyroAiming)
     }
 
     /// macOS drops the events this class posts until the user allows them.
@@ -35,15 +38,13 @@ final class KeyboardOutput: Output {
     }
 
     func update(_ state: GamepadState) {
-        self.state = state
         mapper.update(state).forEach(post)
-        updatePointerTimer()
+        if mapper.isPointerActive, pointerTimer == nil { startPointerTimer() }
     }
 
     func stop() {
-        state = GamepadState()
         mapper.releaseAll().forEach(post)
-        updatePointerTimer()
+        stopPointerTimer()
     }
 
     private func post(_ change: HostInputChange) {
@@ -54,34 +55,53 @@ final class KeyboardOutput: Output {
             heldMouseButtons.removeAll { $0 == button }
             if change.isDown { heldMouseButtons.append(button) }
             let location = pointerTimer == nil ? Self.reportedPointer : pointer
+            if change.isDown {
+                clickCounts[button] = clicks.press(
+                    button, at: SIMD2(Float(location.x), Float(location.y)),
+                    time: ProcessInfo.processInfo.systemUptime, interval: NSEvent.doubleClickInterval
+                )
+            }
             postMouse(change.isDown ? button.downEvent : button.upEvent, button: button, at: location)
         }
     }
 
-    private func updatePointerTimer() {
-        if mapper.pointerVelocity(state) == .zero {
-            pointerTimer?.invalidate()
-            pointerTimer = nil
-            pointerRemainder = .zero
-        } else if pointerTimer == nil {
-            let timer = Timer(timeInterval: Self.pointerInterval, repeats: true) { [weak self] _ in self?.movePointer() }
-            // Common modes let the stick move through an open menu.
-            RunLoop.main.add(timer, forMode: .common)
-            pointerTimer = timer
-            pointerMovedAt = ProcessInfo.processInfo.systemUptime
-            pointer = Self.reportedPointer
-        }
+    private func startPointerTimer() {
+        let timer = Timer(timeInterval: Self.pointerInterval, repeats: true) { [weak self] _ in self?.movePointer() }
+        // Common modes let the pointer move through an open menu.
+        RunLoop.main.add(timer, forMode: .common)
+        pointerTimer = timer
+        pointerMovedAt = ProcessInfo.processInfo.systemUptime
+        pointerActiveAt = pointerMovedAt
+        pointer = Self.reportedPointer
+    }
+
+    private func stopPointerTimer() {
+        pointerTimer?.invalidate()
+        pointerTimer = nil
     }
 
     private func movePointer() {
         // Timers fire late on a busy Mac, so the distance follows the clock.
         let now = ProcessInfo.processInfo.systemUptime
-        let elapsed = min(now - pointerMovedAt, Self.longestStep)
+        let step = mapper.advance(by: min(now - pointerMovedAt, Self.longestStep))
         pointerMovedAt = now
-        pointerRemainder += mapper.pointerVelocity(state) * Float(elapsed)
-        let step = pointerRemainder.rounded(.towardZero)
-        guard step != .zero else { return }
-        pointerRemainder -= step
+        if mapper.isPointerActive {
+            pointerActiveAt = now
+        } else if now - pointerActiveAt >= Self.idleLimit {
+            stopPointerTimer()
+        }
+        if step.scroll != .zero { scroll(step.scroll) }
+        if step.move != .zero { move(step.move) }
+    }
+
+    private func scroll(_ distance: SIMD2<Float>) {
+        CGEvent(
+            scrollWheelEvent2Source: source, units: .pixel, wheelCount: 2,
+            wheel1: Int32(distance.y), wheel2: Int32(-distance.x), wheel3: 0
+        )?.post(tap: .cghidEventTap)
+    }
+
+    private func move(_ step: SIMD2<Float>) {
         let delta = CGVector(dx: Double(step.x), dy: Double(step.y))
         let from = pointer
         var to = CGPoint(x: from.x + delta.dx, y: from.y + delta.dy)
@@ -103,6 +123,9 @@ final class KeyboardOutput: Output {
         let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: button.cgButton)
         event?.setIntegerValueField(.mouseEventDeltaX, value: Int64(delta.dx))
         event?.setIntegerValueField(.mouseEventDeltaY, value: Int64(delta.dy))
+        if type != .mouseMoved {
+            event?.setIntegerValueField(.mouseEventClickState, value: Int64(clickCounts[button] ?? 1))
+        }
         event?.post(tap: .cghidEventTap)
     }
 

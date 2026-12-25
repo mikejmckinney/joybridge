@@ -15,12 +15,14 @@ public enum XboxReport {
         (.capture, 16, 0x01),
     ]
 
-    public static func encode(_ state: GamepadState) -> Data {
+    /// - Parameter rightStick: replaces the one in `state`.
+    public static func encode(_ state: GamepadState, rightStick: SIMD2<Float>? = nil) -> Data {
+        let rightStick = rightStick ?? state.rightStick
         var report = [UInt8](repeating: 0, count: 17)
         report[0] = 1
-        let axes = [state.leftStick.x, -state.leftStick.y, state.rightStick.x, -state.rightStick.y]
+        let axes = [state.leftStick.x, -state.leftStick.y, rightStick.x, -rightStick.y]
         for (index, axis) in axes.enumerated() {
-            store(UInt16((axis + 1) / 2 * 65535), in: &report, at: 1 + index * 2)
+            store(UInt16((min(1, max(-1, axis)) + 1) / 2 * 65535), in: &report, at: 1 + index * 2)
         }
         store(state.buttons.contains(.zl) ? 1023 : 0, in: &report, at: 9)
         store(state.buttons.contains(.zr) ? 1023 : 0, in: &report, at: 11)
@@ -29,6 +31,19 @@ public enum XboxReport {
             report[byte] |= bit
         }
         return Data(report)
+    }
+
+    /// A rumble request from a game, or nil for any other report. Strengths
+    /// are percentages and times are hundredths of a second. The trigger motors
+    /// have no match on a Joy-Con, and pauses between repeats are played through.
+    public static func decodeRumble(_ report: Data) -> (rumble: Rumble, duration: TimeInterval)? {
+        let bytes = [UInt8](report)
+        guard bytes.count >= 9, bytes[0] == 3 else { return nil }
+        let motors = bytes[1]
+        let strong = motors & 0x02 == 0 ? 0 : Float(bytes[4]) / 100
+        let weak = motors & 0x01 == 0 ? 0 : Float(bytes[5]) / 100
+        let once = Double(bytes[6]) + Double(bytes[7])
+        return (Rumble(low: strong, high: weak), once * Double(Int(bytes[8]) + 1) / 100)
     }
 
     /// 1 is up, then clockwise to 8. 0 is centered.
@@ -70,6 +85,13 @@ public enum XboxReport {
         0x15, 0x00, 0x25, 0x00, 0x75, 0x01, 0x95, 0x01, 0x81, 0x03,
         0x05, 0x0C, 0x0A, 0xB2, 0x00, 0x15, 0x00, 0x25, 0x01, 0x95, 0x01, 0x75, 0x01, 0x81, 0x02, // Share
         0x15, 0x00, 0x25, 0x00, 0x75, 0x07, 0x95, 0x01, 0x81, 0x03,
+        0x05, 0x0F, 0x09, 0x21, 0x85, 0x03, 0xA1, 0x02, // Rumble, report 3
+        0x09, 0x97, 0x15, 0x00, 0x25, 0x01, 0x75, 0x04, 0x95, 0x01, 0x91, 0x02, // Which motors
+        0x15, 0x00, 0x25, 0x00, 0x75, 0x04, 0x95, 0x01, 0x91, 0x03,
+        0x09, 0x70, 0x15, 0x00, 0x25, 0x64, 0x75, 0x08, 0x95, 0x04, 0x91, 0x02, // Strengths
+        0x09, 0x50, 0x66, 0x01, 0x10, 0x55, 0x0E, 0x15, 0x00, 0x26, 0xFF, 0x00, 0x75, 0x08, 0x95, 0x01, 0x91, 0x02,
+        0x09, 0xA7, 0x15, 0x00, 0x26, 0xFF, 0x00, 0x75, 0x08, 0x95, 0x01, 0x91, 0x02, 0x65, 0x00, 0x55, 0x00,
+        0x09, 0x7C, 0x15, 0x00, 0x26, 0xFF, 0x00, 0x75, 0x08, 0x95, 0x01, 0x91, 0x02, 0xC0, // Repeats
         0xC0,
     ])
 }

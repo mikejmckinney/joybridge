@@ -11,15 +11,22 @@ final class Bridge: ObservableObject {
     @Published private(set) var problem: String?
     @Published private(set) var outputKind: OutputKind = GamepadOutput.isEntitled ? .gamepad : .keyboard
     @Published private(set) var isPaused = false
+    @Published private(set) var isMouseModeOn = UserDefaults.standard.bool(forKey: Bridge.mouseModeKey)
+    @Published private(set) var isGyroOn = UserDefaults.standard.bool(forKey: Bridge.gyroKey)
+    @Published private(set) var keyMap = KeyMap.standard
 
+    let updater = Updater.make()
     private let central = JoyConCentral()
     private static let approvedKey = "approvedJoyCons"
+    private static let mouseModeKey = "mouseMode"
+    private static let gyroKey = "gyroAiming"
     private let keyMapURL = URL.applicationSupportDirectory.appending(path: "JoyBridge/keymap.json")
     private var gate: InputGate
     /// Joy-Cons with a question on screen, so a shaky connection asks once.
     private var asking: Set<UUID> = []
     private var output: Output?
     private var outputProblem: String?
+    private var keyMapProblem: String?
     private var hasAskedForKeyboard = false
 
     init() {
@@ -27,6 +34,7 @@ final class Bridge: ObservableObject {
         Log.write("JoyBridge \(version), \(ProcessInfo.processInfo.operatingSystemVersionString)")
         let approved = UserDefaults.standard.stringArray(forKey: Self.approvedKey) ?? []
         gate = InputGate(approved: Set(approved.compactMap(UUID.init)))
+        central.isApproved = { [weak self] joyCon in self?.isApproved(joyCon) ?? false }
         central.onReady = { [weak self] side, joyCon in self?.askToApprove(joyCon, side: side) }
         central.onInput = { [weak self] side, joyCon, input in
             let now = ProcessInfo.processInfo.systemUptime
@@ -42,6 +50,7 @@ final class Bridge: ObservableObject {
             self.output?.update(state)
         }
         central.onChange = { [weak self] in self?.refresh() }
+        loadKeyMap()
         startOutput()
         central.start()
         // Without this, quitting mid-press would leave a key held down.
@@ -78,26 +87,90 @@ final class Bridge: ObservableObject {
         startOutput()
     }
 
-    func reloadKeyMap() {
+    func setMouseMode(_ isOn: Bool) {
+        isMouseModeOn = isOn
+        UserDefaults.standard.set(isOn, forKey: Self.mouseModeKey)
         startOutput()
     }
 
-    /// Opens the key map in the user's editor, writing the default one first.
-    func editKeyMap() {
+    func setGyro(_ isOn: Bool) {
+        isGyroOn = isOn
+        UserDefaults.standard.set(isOn, forKey: Self.gyroKey)
+        startOutput()
+    }
+
+    /// Saves a key map and starts using it.
+    func use(_ newMap: KeyMap) {
+        let map = newMap.withinLimits()
+        keyMap = map
+        keyMapProblem = nil
         do {
-            if !FileManager.default.fileExists(atPath: keyMapURL.path) {
-                let folder = keyMapURL.deletingLastPathComponent()
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                try KeyMap.standard.json().write(to: keyMapURL)
-            }
-            // Finder steps in when no app is set to open .json files.
-            if !NSWorkspace.shared.open(keyMapURL) {
-                NSWorkspace.shared.activateFileViewerSelecting([keyMapURL])
-            }
+            let folder = keyMapURL.deletingLastPathComponent()
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try map.json().write(to: keyMapURL)
         } catch {
-            outputProblem = error.localizedDescription
-            refresh()
+            Log.write("key map: \(error.localizedDescription)")
+            keyMapProblem = "The settings weren't saved. \(error.localizedDescription)"
         }
+        startOutput()
+    }
+
+    private func loadKeyMap() {
+        guard FileManager.default.fileExists(atPath: keyMapURL.path) else { return }
+        do {
+            keyMap = try KeyMap.load(from: Data(contentsOf: keyMapURL))
+        } catch {
+            Log.write("key map: \(error.localizedDescription)")
+            // The next change in the settings window writes over the file.
+            let backup = keyMapURL.appendingPathExtension("bak")
+            try? FileManager.default.removeItem(at: backup)
+            let isKept = (try? FileManager.default.copyItem(at: keyMapURL, to: backup)) != nil
+            keyMapProblem = "\(error.localizedDescription) Using the defaults."
+                + (isKept ? " Your file is kept as keymap.json.bak." : "")
+        }
+    }
+
+    /// Whether there is a gyro to match and a gamepad to match it with.
+    var canMatchGyro: Bool { isConnected && isGyroOn && output is GamepadOutput }
+
+    func matchGyro() {
+        let map = keyMap
+        guard let gamepad = output as? GamepadOutput, let match = attempt({ try GyroMatch(map) })
+        else { return refresh() }
+        let alert = NSAlert()
+        alert.messageText = "Match the gyro to your game?"
+        alert.informativeText = """
+            This makes the view turn as far as you turn the Joy-Con. After Start, go back to the game:
+
+            1. \(map.gyroButton.isEmpty ? "Press A." : "Hold \(map.gyroButton.uppercased()) until the end, and press A.")
+            2. The view creeps to the right. Press A as soon as you see it move.
+            3. The view spins. Press A each time the same object passes the middle, four times in all.
+
+            A short shake confirms each press. A long one means it's done. B stops it.
+            """
+        alert.addButton(withTitle: "Start")
+        alert.addButton(withTitle: "Cancel")
+        show(alert) { [weak self, weak gamepad] answer in
+            guard answer == .alertFirstButtonReturn else { return }
+            gamepad?.onMatch = { self?.follow($0) }
+            gamepad?.match = match
+        }
+    }
+
+    private func follow(_ progress: GyroMatch.Progress) {
+        switch progress {
+        case .running: break
+        case .step: central.play(.full, for: 0.12)
+        case .stopped: Log.write("gyro: matching stopped")
+        case .done(let map):
+            Log.write("gyro: matched, \(map.gyroSummary)")
+            use(map)
+            central.play(.full, for: 0.8)
+        }
+    }
+
+    func testRumble() {
+        central.play(.full, for: 0.6)
     }
 
     func showLog() {
@@ -172,32 +245,45 @@ final class Bridge: ObservableObject {
     }
 
     private func startOutput() {
-        output?.stop()
-        output = nil
         outputProblem = nil
         defer { refresh() }
+        // A mistake in the key map leaves the gamepad working without the gyro.
+        let gyro = outputKind == .gamepad && isGyroOn ? attempt { try GyroStick(keyMap) } : nil
+        // Games would take a new gamepad for the old one being unplugged.
+        if !isPaused, outputKind == .gamepad, let gamepad = output as? GamepadOutput {
+            gamepad.gyro = gyro
+            return
+        }
+        output?.stop()
+        output = nil
+        // A game can't end its own rumble once its gamepad is gone.
+        central.play(.off, for: 0)
         guard !isPaused else { return }
-        do {
-            switch outputKind {
-            case .keyboard: output = try KeyboardOutput(loadKeyMap())
-            case .gamepad: output = try GamepadOutput()
-            }
-        } catch {
-            Log.write("output: \(error.localizedDescription)")
-            outputProblem = error.localizedDescription
+        output = switch outputKind {
+        case .keyboard:
+            attempt { try KeyboardOutput(keyMap, mouseMode: isMouseModeOn, gyroAiming: isGyroOn) }
+        case .gamepad:
+            attempt { try GamepadOutput(gyro: gyro, onRumble: central.play) }
         }
     }
 
-    private func loadKeyMap() throws -> KeyMap {
-        guard FileManager.default.fileExists(atPath: keyMapURL.path) else { return .standard }
-        return try KeyMap.load(from: Data(contentsOf: keyMapURL))
+    /// Shows what went wrong in the menu instead of throwing it.
+    private func attempt<Result>(_ work: () throws -> Result) -> Result? {
+        do {
+            return try work()
+        } catch {
+            Log.write("output: \(error.localizedDescription)")
+            outputProblem = error.localizedDescription
+            return nil
+        }
     }
 
     private func refresh() {
         let newLinks = Dictionary(uniqueKeysWithValues: Side.allCases.map { ($0, central.state(of: $0)) })
-        let newProblem = central.problem ?? outputProblem ?? keyboardPermissionProblem
+        let newProblem = central.problem ?? keyMapProblem ?? outputProblem ?? keyboardPermissionProblem
         // Publishing an unchanged value would redraw an open menu every second.
         if newLinks != links { links = newLinks }
+        updater?.isIdle = newLinks.values.allSatisfy { $0 == .searching }
         if newProblem != problem { problem = newProblem }
         // Asked once a Joy-Con is there, so it doesn't cover the Bluetooth prompt.
         if isConnected, outputKind == .keyboard, !hasAskedForKeyboard {

@@ -18,6 +18,14 @@
 	<string>15.0</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>SUPublicEDKey</key>
+	<string>VFKnvq9bqVqczcuR7ahkl/wUu6nvXztO5bYOe0v2H7k=</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUAutomaticallyUpdate</key>
+	<true/>
+	<key>SUScheduledCheckInterval</key>
+	<integer>3600</integer>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>JoyBridge connects to your Joy-Cons over Bluetooth.</string>
 </dict>
