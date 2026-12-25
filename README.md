@@ -7,10 +7,11 @@ Nintendo's own Bluetooth protocol.
 The Joy-Cons act as a keyboard and mouse. A build signed with a permission from
 Apple can present them as a gamepad (see [Gamepad output](#gamepad-output)).
 
-**Status:** on 25 December 2026 a pair of Joy-Cons connected to a MacBook Pro and
-worked as a mouse and as a gamepad. Gyro aiming and pairing without SYNC haven't
-been tried on real ones. The tests replay a recorded session between a right
-Joy-Con 2 and a Switch 2, and press real keys on macOS.
+**Status:** on 25 December 2026 a pair of Joy-Cons connected to a MacBook Pro,
+worked as a mouse and as a gamepad, and aimed the pointer by gyro. Aiming the
+gamepad's stick by gyro and pairing without SYNC haven't been tried on real ones.
+The tests replay a recorded session between a right Joy-Con 2 and a Switch 2, and
+press real keys on macOS.
 
 ## Install
 
@@ -81,12 +82,20 @@ mouse.
 
 ## Gyro aiming
 
-Turn on **Gyro Aiming**, hold ZL and turn the right Joy-Con to move the pointer.
-The right stick still works, so you can turn with the stick and fine-tune with the
-gyro. ZL is also right click by default, which is aim in many shooters.
+Turn on **Gyro Aiming**, hold ZL and turn the right Joy-Con to aim. As a keyboard
+and mouse it moves the pointer. As a gamepad it pushes the right stick, because
+games don't read motion from an Xbox controller. The right stick still works, so
+you can turn with the stick and fine-tune with the gyro. ZL is also right click,
+or the left trigger, which is aim in many shooters.
 
-`gyroSpeed` in `keymap.json` is the distance in points for each degree. Set
-`gyroButton` to another button, or to `""` to aim without holding one.
+These settings are in `keymap.json`:
+
+| Setting | Default | What it does |
+|---|---|---|
+| `gyroButton` | `"zl"` | The button to hold. `""` aims all the time. |
+| `gyroSpeed` | 30 | Points the pointer moves for each degree. |
+| `gyroStickSpeed` | 1 | How strongly turning pushes the stick. 2 aims twice as fast. |
+| `gyroStickStart` | 0.12 | The smallest push, from 0 to 1. Raise it if slow turns do nothing in a game, and lower it if the view jumps. |
 
 ## Reconnecting
 
@@ -167,7 +176,7 @@ motor.
 
 NFC, using each Joy-Con sideways as its own controller, and passing motion to
 games. The gamepad output acts as an Xbox controller, which has no gyro. Mouse mode
-and gyro aiming work only with the keyboard and mouse output.
+works only with the keyboard and mouse output.
 
 ## Troubleshooting
 

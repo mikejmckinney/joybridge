@@ -15,6 +15,9 @@ final class GamepadOutput: Output {
     private let device: HIDVirtualDevice
     private let requests: RequestHandler
     private let reports: AsyncStream<Data>.Continuation
+    private var letGo: Timer?
+    /// Aims with the right stick when set.
+    var gyro: GyroStick?
 
     /// Whether this build carries the entitlement.
     static let isEntitled: Bool = {
@@ -22,9 +25,11 @@ final class GamepadOutput: Output {
         return SecTaskCopyValueForEntitlement(task, entitlement as CFString, nil) as? Bool ?? false
     }()
 
-    /// - Parameter onRumble: called on the main queue when a game wants the
-    ///   controller to shake.
-    init(onRumble: @escaping (Rumble, TimeInterval) -> Void) throws {
+    /// - Parameters:
+    ///   - gyro: aims with the right stick when set.
+    ///   - onRumble: called on the main queue when a game wants the controller
+    ///     to shake.
+    init(gyro: GyroStick?, onRumble: @escaping (Rumble, TimeInterval) -> Void) throws {
         let properties = HIDVirtualDevice.Properties(
             descriptor: XboxReport.descriptor,
             vendorID: XboxReport.vendorID,
@@ -34,6 +39,7 @@ final class GamepadOutput: Output {
         )
         guard let device = HIDVirtualDevice(properties: properties) else { throw GamepadNotAllowed() }
         self.device = device
+        self.gyro = gyro
         requests = RequestHandler(onRumble: onRumble)
 
         let (stream, continuation) = AsyncStream<Data>.makeStream()
@@ -51,7 +57,17 @@ final class GamepadOutput: Output {
     }
 
     func update(_ state: GamepadState) {
-        reports.yield(XboxReport.encode(state))
+        letGo?.invalidate()
+        letGo = nil
+        let rightStick = gyro?.rightStick(state, now: ProcessInfo.processInfo.systemUptime)
+        reports.yield(XboxReport.encode(state, rightStick: rightStick))
+        guard let rightStick, rightStick != state.rightStick else { return }
+        // The next report normally gets here first and cancels this.
+        let timer = Timer(timeInterval: GyroStick.lifetime, repeats: false) { [reports] _ in
+            reports.yield(XboxReport.encode(state))
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        letGo = timer
     }
 
     func stop() {

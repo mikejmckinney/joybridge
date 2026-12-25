@@ -38,11 +38,18 @@ public struct KeyMap: Codable, Equatable, Sendable {
     var sensorSpeed: Float
     /// Points the pointer moves for each degree the Joy-Con turns.
     var gyroSpeed: Float
+    /// How strongly turning pushes the gamepad's right stick. At 1, turning
+    /// 180 degrees a second pushes it all the way.
+    var gyroStickSpeed: Float
+    /// The smallest tilt a turn gives the stick, from 0 to 1. It gets past the
+    /// small tilts that games ignore.
+    var gyroStickStart: Float
     /// Hold this button to aim with the gyro. Empty means always.
     var gyroButton: String
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case buttons, leftStick, rightStick, mouseSpeed, scrollSpeed, sensorSpeed, gyroSpeed, gyroButton
+        case buttons, leftStick, rightStick, mouseSpeed, scrollSpeed, sensorSpeed, gyroSpeed,
+             gyroStickSpeed, gyroStickStart, gyroButton
     }
 
     public static let standard = KeyMap(
@@ -58,11 +65,18 @@ public struct KeyMap: Codable, Equatable, Sendable {
         scrollSpeed: 1200,
         sensorSpeed: 0.7,
         gyroSpeed: 30,
+        gyroStickSpeed: 1,
+        gyroStickStart: 0.12,
         gyroButton: "zl"
     )
 
     func stick(_ side: Side) -> Stick {
         side == .left ? leftStick : rightStick
+    }
+
+    /// The button that turns the gyro on. Empty when it always is.
+    func gyroHold() throws -> Buttons {
+        gyroButton.isEmpty ? [] : try button(named: gyroButton)
     }
 
     public static func load(from data: Data) throws -> KeyMap {
@@ -95,6 +109,8 @@ extension KeyMap {
         scrollSpeed = try fields.decodeIfPresent(Float.self, forKey: .scrollSpeed) ?? standard.scrollSpeed
         sensorSpeed = try fields.decodeIfPresent(Float.self, forKey: .sensorSpeed) ?? standard.sensorSpeed
         gyroSpeed = try fields.decodeIfPresent(Float.self, forKey: .gyroSpeed) ?? standard.gyroSpeed
+        gyroStickSpeed = try fields.decodeIfPresent(Float.self, forKey: .gyroStickSpeed) ?? standard.gyroStickSpeed
+        gyroStickStart = try fields.decodeIfPresent(Float.self, forKey: .gyroStickStart) ?? standard.gyroStickStart
         gyroButton = try fields.decodeIfPresent(String.self, forKey: .gyroButton) ?? standard.gyroButton
     }
 }
@@ -177,7 +193,7 @@ public struct InputMapper {
                 try key.map { Direction(side: side, input: try hostInput(named: $0), tilt: tilt) }
             }
         }
-        gyroButton = map.gyroButton.isEmpty ? [] : try button(named: map.gyroButton)
+        gyroButton = try map.gyroHold()
         isMouseModeOn = mouseMode
         isGyroOn = gyroAiming
         pointer = PointerMotion(map)

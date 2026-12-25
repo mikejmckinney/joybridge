@@ -29,9 +29,7 @@ struct PointerMotion {
     private var owedMove = SIMD2<Float>.zero
     private var owedScroll = SIMD2<Float>.zero
     private var lastSample: [Side: MouseSample] = [:]
-    /// Which way is up for the right Joy-Con, averaged over recent reports.
-    private var up: SIMD3<Float>?
-    private var lastRight: JoyConInput?
+    private var turn = GyroTurn()
 
     init(_ map: KeyMap) {
         self.map = map
@@ -88,34 +86,13 @@ struct PointerMotion {
     }
 
     private mutating func followGyro(_ right: JoyConInput?, isAiming: Bool) {
-        guard let right else {
-            up = nil
-            lastRight = nil
-            gyroVelocity = .zero
-            return
-        }
-        if right != lastRight {
-            lastRight = right
-            up = up.map { $0 + (right.acceleration - $0) * 0.1 } ?? right.acceleration
-            gyroTimeLeft = Self.gyroLifetime
-        }
+        if turn.update(right) { gyroTimeLeft = Self.gyroLifetime }
         guard isAiming else {
             gyroVelocity = .zero
             return
         }
-        let turn = SIMD2(yaw(of: right.rotation), -right.rotation.x)
-        let speed = length(turn)
-        gyroVelocity = turn * min(1, speed / Self.gyroSteadyBelow) * map.gyroSpeed
-    }
-
-    /// Turning right is positive, however the Joy-Con is tilted. This is the
-    /// "player space" method from http://gyrowiki.jibbsmart.com.
-    private func yaw(of rotation: SIMD3<Float>) -> Float {
-        guard let up, length(up) > 0 else { return -rotation.z }
-        let level = up / length(up)
-        let turn = -(rotation.y * level.y + rotation.z * level.z)
-        let limit = (rotation.y * rotation.y + rotation.z * rotation.z).squareRoot()
-        return min(abs(turn) * 1.41, limit) * (turn < 0 ? -1 : 1)
+        let damping = min(1, length(turn.speed) / Self.gyroSteadyBelow)
+        gyroVelocity = SIMD2(1, -1) * turn.speed * damping * map.gyroSpeed
     }
 
     /// Squared, so small tilts aim precisely.
@@ -131,10 +108,6 @@ struct PointerMotion {
         owed -= whole
         return whole
     }
-}
-
-private func length<Vector: SIMD>(_ vector: Vector) -> Float where Vector.Scalar == Float {
-    (vector * vector).sum().squareRoot()
 }
 
 /// Counts clicks the way macOS does, because it doesn't do so for clicks an

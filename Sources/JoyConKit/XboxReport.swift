@@ -15,12 +15,14 @@ public enum XboxReport {
         (.capture, 16, 0x01),
     ]
 
-    public static func encode(_ state: GamepadState) -> Data {
+    /// - Parameter rightStick: replaces the one in `state`.
+    public static func encode(_ state: GamepadState, rightStick: SIMD2<Float>? = nil) -> Data {
+        let rightStick = rightStick ?? state.rightStick
         var report = [UInt8](repeating: 0, count: 17)
         report[0] = 1
-        let axes = [state.leftStick.x, -state.leftStick.y, state.rightStick.x, -state.rightStick.y]
+        let axes = [state.leftStick.x, -state.leftStick.y, rightStick.x, -rightStick.y]
         for (index, axis) in axes.enumerated() {
-            store(UInt16((axis + 1) / 2 * 65535), in: &report, at: 1 + index * 2)
+            store(UInt16((min(1, max(-1, axis)) + 1) / 2 * 65535), in: &report, at: 1 + index * 2)
         }
         store(state.buttons.contains(.zl) ? 1023 : 0, in: &report, at: 9)
         store(state.buttons.contains(.zr) ? 1023 : 0, in: &report, at: 11)

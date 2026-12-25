@@ -192,22 +192,36 @@ final class Bridge: ObservableObject {
     }
 
     private func startOutput() {
+        outputProblem = nil
+        defer { refresh() }
+        // A mistake in the key map leaves the gamepad working without the gyro.
+        let gyro = outputKind == .gamepad && isGyroOn ? attempt { try GyroStick(loadKeyMap()) } : nil
+        // Games would take a new gamepad for the old one being unplugged.
+        if !isPaused, outputKind == .gamepad, let gamepad = output as? GamepadOutput {
+            gamepad.gyro = gyro
+            return
+        }
         output?.stop()
         output = nil
-        outputProblem = nil
         // A game can't end its own rumble once its gamepad is gone.
         central.play(.off, for: 0)
-        defer { refresh() }
         guard !isPaused else { return }
+        output = switch outputKind {
+        case .keyboard:
+            attempt { try KeyboardOutput(loadKeyMap(), mouseMode: isMouseModeOn, gyroAiming: isGyroOn) }
+        case .gamepad:
+            attempt { try GamepadOutput(gyro: gyro, onRumble: central.play) }
+        }
+    }
+
+    /// Shows what went wrong in the menu instead of throwing it.
+    private func attempt<Result>(_ work: () throws -> Result) -> Result? {
         do {
-            switch outputKind {
-            case .keyboard:
-                output = try KeyboardOutput(loadKeyMap(), mouseMode: isMouseModeOn, gyroAiming: isGyroOn)
-            case .gamepad: output = try GamepadOutput(onRumble: central.play)
-            }
+            return try work()
         } catch {
             Log.write("output: \(error.localizedDescription)")
             outputProblem = error.localizedDescription
+            return nil
         }
     }
 
