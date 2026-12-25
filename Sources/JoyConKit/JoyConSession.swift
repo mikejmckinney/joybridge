@@ -100,6 +100,16 @@ public final class JoyConSession {
         }
     }
 
+    /// Fails every command still waiting. Call it when the Joy-Con is gone.
+    public func cancel() {
+        onSend = { _ in }
+        onFailure = {}
+        let abandoned = [current].compactMap { $0 } + waiting
+        current = nil
+        waiting = []
+        abandoned.forEach { $0.completion(nil) }
+    }
+
     public static func randomKey() -> [UInt8] {
         (0..<16).map { _ in UInt8.random(in: .min ... .max) }
     }

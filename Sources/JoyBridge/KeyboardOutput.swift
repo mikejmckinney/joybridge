@@ -15,7 +15,9 @@ final class KeyboardOutput: Output {
     private var mapper: InputMapper
     private var state = GamepadState()
     private var pointerTimer: Timer?
-    private var heldMouseButton: MouseButton?
+    /// Movement too small to post yet. Events carry whole points only.
+    private var pointerRemainder = SIMD2<Float>.zero
+    private var heldMouseButtons: [MouseButton] = []
 
     init(_ map: KeyMap) throws {
         mapper = try InputMapper(map)
@@ -43,7 +45,8 @@ final class KeyboardOutput: Output {
         case .key(let code):
             CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: change.isDown)?.post(tap: .cghidEventTap)
         case .mouse(let button):
-            heldMouseButton = change.isDown ? button : nil
+            heldMouseButtons.removeAll { $0 == button }
+            if change.isDown { heldMouseButtons.append(button) }
             postMouse(change.isDown ? button.downEvent : button.upEvent, button: button, at: pointerLocation)
         }
     }
@@ -52,6 +55,7 @@ final class KeyboardOutput: Output {
         if mapper.pointerVelocity(state) == .zero {
             pointerTimer?.invalidate()
             pointerTimer = nil
+            pointerRemainder = .zero
         } else if pointerTimer == nil {
             let timer = Timer(timeInterval: Self.pointerInterval, repeats: true) { [weak self] _ in self?.movePointer() }
             // Common modes let the stick move through an open menu.
@@ -61,18 +65,18 @@ final class KeyboardOutput: Output {
     }
 
     private func movePointer() {
-        let velocity = mapper.pointerVelocity(state)
-        let delta = CGVector(
-            dx: Double(velocity.x) * Self.pointerInterval,
-            dy: Double(velocity.y) * Self.pointerInterval
-        )
+        pointerRemainder += mapper.pointerVelocity(state) * Float(Self.pointerInterval)
+        let step = pointerRemainder.rounded(.towardZero)
+        guard step != .zero else { return }
+        pointerRemainder -= step
+        let delta = CGVector(dx: Double(step.x), dy: Double(step.y))
         let from = pointerLocation
         var to = CGPoint(x: from.x + delta.dx, y: from.y + delta.dy)
         // Posting a point outside every display would lose the pointer.
         if !Self.isOnScreen(to) {
             to = [CGPoint(x: to.x, y: from.y), CGPoint(x: from.x, y: to.y)].first(where: Self.isOnScreen) ?? from
         }
-        let button = heldMouseButton
+        let button = heldMouseButtons.last
         // Games that capture the pointer read the deltas, not the position.
         postMouse(button?.dragEvent ?? .mouseMoved, button: button ?? .left, at: to, delta: delta)
     }
@@ -83,8 +87,8 @@ final class KeyboardOutput: Output {
 
     private func postMouse(_ type: CGEventType, button: MouseButton, at point: CGPoint, delta: CGVector = .zero) {
         let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: button.cgButton)
-        event?.setIntegerValueField(.mouseEventDeltaX, value: Int64(delta.dx.rounded()))
-        event?.setIntegerValueField(.mouseEventDeltaY, value: Int64(delta.dy.rounded()))
+        event?.setIntegerValueField(.mouseEventDeltaX, value: Int64(delta.dx))
+        event?.setIntegerValueField(.mouseEventDeltaY, value: Int64(delta.dy))
         event?.post(tap: .cghidEventTap)
     }
 

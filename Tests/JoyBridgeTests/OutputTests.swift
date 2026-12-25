@@ -146,6 +146,16 @@ final class KeyboardOutputTests: XCTestCase {
         XCTAssertEqual(end.y, start.y, accuracy: 1)
     }
 
+    /// A third of full tilt moves less than half a point per event.
+    func testSlowTiltStillMovesThePointer() throws {
+        let start = try XCTUnwrap(CGEvent(source: nil)).location
+        output.update(state(right: SIMD2(start.x > 400 ? -0.3 : 0.3, 0)))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        output.update(state())
+        let end = try XCTUnwrap(CGEvent(source: nil)).location
+        XCTAssertEqual(abs(end.x - start.x), 25, accuracy: 10)
+    }
+
     private func waitUntil(key: CGKeyCode, isDown: Bool) -> Bool {
         let deadline = Date().addingTimeInterval(2)
         while Date() < deadline {

@@ -25,11 +25,12 @@ You need macOS 15 or later and Apple's command line tools
    open /Applications/JoyBridge.app
    ```
 
-2. Allow **Bluetooth** when macOS asks, then turn JoyBridge on in System
-   Settings > Privacy & Security > **Accessibility**. Without the second one,
-   macOS ignores the key presses.
+2. Allow **Bluetooth** when macOS asks.
 3. Take the Joy-Cons off the console. Hold the SYNC button on each one until its
    lights run. The menu bar icon fills in once a Joy-Con is connected.
+4. The first time one connects, macOS asks for **Accessibility**. Turn JoyBridge
+   on in System Settings > Privacy & Security > Accessibility. Without it, macOS
+   ignores the key presses.
 
 After a rebuild, macOS may ignore the Accessibility switch. Remove JoyBridge
 from that list and add it again.

@@ -115,6 +115,7 @@ final class JoyConCentral: NSObject {
         let side = link.session.side
         guard links[side] === link else { return }
         links[side] = nil
+        link.session.cancel()
         onDisconnect(side)
         onChange()
         scan()

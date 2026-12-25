@@ -17,6 +17,7 @@ final class Bridge: ObservableObject {
     private var state = GamepadState()
     private var output: Output?
     private var outputProblem: String?
+    private var hasAskedForKeyboard = false
 
     init() {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] ?? "development build"
@@ -33,7 +34,6 @@ final class Bridge: ObservableObject {
         }
         central.onChange = { [weak self] in self?.refresh() }
         startOutput()
-        if outputKind == .keyboard { _ = KeyboardOutput.isAllowed(askingUser: true) }
         central.start()
         // Without this, quitting mid-press would leave a key held down.
         NotificationCenter.default.addObserver(
@@ -48,7 +48,6 @@ final class Bridge: ObservableObject {
     func choose(_ kind: OutputKind) {
         outputKind = kind
         startOutput()
-        if kind == .keyboard { _ = KeyboardOutput.isAllowed(askingUser: true) }
     }
 
     func setPaused(_ paused: Bool) {
@@ -68,7 +67,10 @@ final class Bridge: ObservableObject {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 try KeyMap.standard.json().write(to: keyMapURL)
             }
-            NSWorkspace.shared.open(keyMapURL)
+            // Finder steps in when no app is set to open .json files.
+            if !NSWorkspace.shared.open(keyMapURL) {
+                NSWorkspace.shared.activateFileViewerSelecting([keyMapURL])
+            }
         } catch {
             outputProblem = error.localizedDescription
             refresh()
@@ -129,6 +131,11 @@ final class Bridge: ObservableObject {
         // Publishing an unchanged value would redraw an open menu every second.
         if newLinks != links { links = newLinks }
         if newProblem != problem { problem = newProblem }
+        // Asked once a Joy-Con is there, so it doesn't cover the Bluetooth prompt.
+        if isConnected, outputKind == .keyboard, !hasAskedForKeyboard {
+            hasAskedForKeyboard = true
+            _ = KeyboardOutput.isAllowed(askingUser: true)
+        }
     }
 
     private var keyboardPermissionProblem: String? {

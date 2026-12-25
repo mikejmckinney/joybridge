@@ -122,6 +122,18 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(result, false)
         XCTAssertFalse(joyCon.received.contains(Command.storePairingInfo.bytes))
     }
+
+    func testDisconnectDuringRememberReportsFailure() throws {
+        let session = session()
+        let joyCon = FakeJoyCon(session)
+        session.start()
+        joyCon.isSilent = true
+        var result: Bool?
+        session.remember(host: try XCTUnwrap(BluetoothAddress("66:55:44:33:22:11"))) { result = $0 }
+        XCTAssertNil(result)
+        session.cancel()
+        XCTAssertEqual(result, false)
+    }
 }
 
 final class AdvertisementTests: XCTestCase {

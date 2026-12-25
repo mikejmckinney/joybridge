@@ -1,7 +1,7 @@
 name: ci
 
-# Pull requests only: a macOS minute on a private repo bills as ten, and main
-# only changes through a pull request that already passed.
+# Pull requests only: macOS minutes are the expensive ones on a private repo, and
+# main only changes through a pull request that already passed.
 on:
   pull_request:
 
