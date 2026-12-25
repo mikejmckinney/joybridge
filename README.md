@@ -38,12 +38,23 @@ You need macOS 15 or later and Apple's command line tools
    on in System Settings > Privacy & Security > Accessibility. Without it, macOS
    ignores the key presses.
 
-<img src="docs/menu.png" width="390" alt="The JoyBridge menu: a Bluetooth warning, the status of each Joy-Con, Mouse Mode, Gyro Aiming, Pause, Edit Key Map, Reload Key Map, Test Rumble, Reconnect Without SYNC, Forget Joy-Cons, Show Log and Quit.">
+<img src="docs/menu.png" width="390" alt="The JoyBridge menu: a Bluetooth warning, the status of each Joy-Con, Mouse Mode, Gyro Aiming, Pause, Settings, Test Rumble, Reconnect Without SYNC, Forget Joy-Cons, Show Log and Quit.">
 
 *The menu on a test Mac that has no Bluetooth, which the first line reports.*
 
 After a rebuild, macOS may ignore the Accessibility switch. Remove JoyBridge
 from that list and add it again.
+
+## Updates
+
+Every change to the app that reaches `main` becomes a
+[release](https://github.com/mikejmckinney/joycon2-mac/releases), built and signed
+by GitHub. A copy installed from a release checks for new ones every hour. It
+installs them by itself once no Joy-Con is connected. **Check for Updates…** in
+the menu does it right away.
+
+These releases open only on the owner's Mac, because Apple ties the gamepad
+permission to registered Macs. A copy you build yourself doesn't update itself.
 
 ## Default keys
 
@@ -205,6 +216,10 @@ permission for your terminal and are skipped without it.
 
 `Sources/JoyConKit` holds the protocol and mapping with no Mac frameworks.
 `Sources/JoyBridge` connects it to CoreBluetooth and to the outputs.
+
+[`release.yml`](.github/workflows/release.yml) runs `scripts/release.sh` on `main`.
+Its keys are in the `RELEASE_KIT` secret of the `release` environment, which only
+`main` can use. [Sparkle](https://sparkle-project.org) installs the updates.
 
 ## Credits
 

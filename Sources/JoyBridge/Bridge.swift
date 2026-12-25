@@ -15,6 +15,7 @@ final class Bridge: ObservableObject {
     @Published private(set) var isGyroOn = UserDefaults.standard.bool(forKey: Bridge.gyroKey)
     @Published private(set) var keyMap = KeyMap.standard
 
+    let updater = Updater.make()
     private let central = JoyConCentral()
     private static let approvedKey = "approvedJoyCons"
     private static let mouseModeKey = "mouseMode"
@@ -276,6 +277,7 @@ final class Bridge: ObservableObject {
         let newProblem = central.problem ?? keyMapProblem ?? outputProblem ?? keyboardPermissionProblem
         // Publishing an unchanged value would redraw an open menu every second.
         if newLinks != links { links = newLinks }
+        updater?.isIdle = newLinks.values.allSatisfy { $0 == .searching }
         if newProblem != problem { problem = newProblem }
         // Asked once a Joy-Con is there, so it doesn't cover the Bluetooth prompt.
         if isConnected, outputKind == .keyboard, !hasAskedForKeyboard {

@@ -63,6 +63,9 @@ struct JoyBridgeMenu: View {
             .disabled(!bridge.hasApprovedJoyCons)
         Button("Show Log", action: bridge.showLog)
         Divider()
+        if let updater = bridge.updater {
+            Button("Check for Updates…", action: updater.check)
+        }
         Button("Quit JoyBridge") { NSApp.terminate(nil) }
             .keyboardShortcut("q")
     }
