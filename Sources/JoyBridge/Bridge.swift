@@ -1,0 +1,213 @@
+import AppKit
+import JoyConKit
+
+/// Connects the Joy-Cons to the chosen output and publishes what the menu shows.
+final class Bridge: ObservableObject {
+    enum OutputKind {
+        case keyboard, gamepad
+    }
+
+    @Published private(set) var links: [Side: JoyConCentral.LinkState] = [:]
+    @Published private(set) var problem: String?
+    @Published private(set) var outputKind: OutputKind = GamepadOutput.isEntitled ? .gamepad : .keyboard
+    @Published private(set) var isPaused = false
+
+    private let central = JoyConCentral()
+    private static let approvedKey = "approvedJoyCons"
+    private let keyMapURL = URL.applicationSupportDirectory.appending(path: "JoyBridge/keymap.json")
+    private var gate: InputGate
+    /// Joy-Cons with a question on screen, so a shaky connection asks once.
+    private var asking: Set<UUID> = []
+    private var output: Output?
+    private var outputProblem: String?
+    private var hasAskedForKeyboard = false
+
+    init() {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] ?? "development build"
+        Log.write("JoyBridge \(version), \(ProcessInfo.processInfo.operatingSystemVersionString)")
+        let approved = UserDefaults.standard.stringArray(forKey: Self.approvedKey) ?? []
+        gate = InputGate(approved: Set(approved.compactMap(UUID.init)))
+        central.onReady = { [weak self] side, joyCon in self?.askToApprove(joyCon, side: side) }
+        central.onInput = { [weak self] side, joyCon, input in
+            let now = ProcessInfo.processInfo.systemUptime
+            guard let self, let state = self.gate.receive(input, from: joyCon, side: side, now: now) else { return }
+            self.output?.update(state)
+        }
+        central.onDisconnect = { [weak self] side in
+            guard let self else { return }
+            self.output?.update(self.gate.disconnect(side))
+        }
+        central.onTick = { [weak self] in
+            guard let self, let state = self.gate.releaseSilent(now: ProcessInfo.processInfo.systemUptime) else { return }
+            self.output?.update(state)
+        }
+        central.onChange = { [weak self] in self?.refresh() }
+        startOutput()
+        central.start()
+        // Without this, quitting mid-press would leave a key held down.
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.output?.stop() }
+    }
+
+    /// Whether a Joy-Con that may control the Mac is connected.
+    var isConnected: Bool {
+        links.values.contains { if case .connected(let id, _, _) = $0 { isApproved(id) } else { false } }
+    }
+
+    var hasApprovedJoyCons: Bool { !gate.approved.isEmpty }
+
+    func isApproved(_ joyCon: UUID) -> Bool {
+        gate.approved.contains(joyCon)
+    }
+
+    /// Every Joy-Con has to be allowed again after this.
+    func forgetJoyCons() {
+        gate.forgetAll()
+        saveApproved()
+        central.disconnectAll()
+    }
+
+    func choose(_ kind: OutputKind) {
+        outputKind = kind
+        startOutput()
+    }
+
+    func setPaused(_ paused: Bool) {
+        isPaused = paused
+        startOutput()
+    }
+
+    func reloadKeyMap() {
+        startOutput()
+    }
+
+    /// Opens the key map in the user's editor, writing the default one first.
+    func editKeyMap() {
+        do {
+            if !FileManager.default.fileExists(atPath: keyMapURL.path) {
+                let folder = keyMapURL.deletingLastPathComponent()
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try KeyMap.standard.json().write(to: keyMapURL)
+            }
+            // Finder steps in when no app is set to open .json files.
+            if !NSWorkspace.shared.open(keyMapURL) {
+                NSWorkspace.shared.activateFileViewerSelecting([keyMapURL])
+            }
+        } catch {
+            outputProblem = error.localizedDescription
+            refresh()
+        }
+    }
+
+    func showLog() {
+        NSWorkspace.shared.open(Log.url)
+    }
+
+    func rememberThisMac() {
+        let alert = NSAlert()
+        alert.messageText = "Pair these Joy-Cons with this Mac?"
+        alert.informativeText = """
+            After this, pressing a button reconnects them here without holding SYNC.
+
+            It replaces their pairing with your Switch 2. To use them there again, \
+            attach them to the console once.
+            """
+        alert.addButton(withTitle: "Pair")
+        alert.addButton(withTitle: "Cancel")
+        show(alert) { [weak self] answer in
+            guard let self, answer == .alertFirstButtonReturn else { return }
+            self.central.rememberThisMac(in: self.gate.approved) { stored in
+                let result = NSAlert()
+                result.messageText = stored.isEmpty
+                    ? "The Joy-Cons did not accept the pairing."
+                    : "Paired: \(stored.map(\.rawValue).sorted().joined(separator: " and ")) Joy-Con."
+                self.show(result)
+            }
+        }
+    }
+
+    /// Anyone nearby can put a Joy-Con in SYNC mode, so a new one controls
+    /// nothing until the user says it's theirs.
+    private func askToApprove(_ joyCon: UUID, side: Side) {
+        guard !isApproved(joyCon), asking.insert(joyCon).inserted else { return }
+        let alert = NSAlert()
+        alert.messageText = "Let this \(side.rawValue) Joy-Con control your Mac?"
+        alert.informativeText = """
+            A Joy-Con that hasn't been used with this Mac just connected. Allow it only if \
+            the one in your hand just clicked twice. It will be able to press keys and \
+            move the pointer.
+            """
+        alert.addButton(withTitle: "Allow")
+        alert.addButton(withTitle: "Don't Allow")
+        // No shortcuts, so a Return meant for another app can't answer this.
+        alert.buttons.forEach { $0.keyEquivalent = "" }
+        show(alert) { [weak self] answer in
+            guard let self else { return }
+            self.asking.remove(joyCon)
+            let isAllowed = answer == .alertFirstButtonReturn
+            Log.write("\(side): \(isAllowed ? "allowed" : "not allowed") by the user")
+            if isAllowed {
+                self.gate.approve(joyCon)
+                self.saveApproved()
+                self.refresh()
+            } else {
+                self.central.ignore(joyCon)
+            }
+        }
+    }
+
+    private func saveApproved() {
+        UserDefaults.standard.set(gate.approved.map(\.uuidString), forKey: Self.approvedKey)
+    }
+
+    /// Bluetooth events arrive on the main queue. An alert opened from one of
+    /// them would hold back all the others until it closed, so the run loop
+    /// opens it instead.
+    private func show(_ alert: NSAlert, then: @escaping (NSApplication.ModalResponse) -> Void = { _ in }) {
+        RunLoop.main.perform(inModes: [.common]) {
+            NSApp.activate()
+            then(alert.runModal())
+        }
+    }
+
+    private func startOutput() {
+        output?.stop()
+        output = nil
+        outputProblem = nil
+        defer { refresh() }
+        guard !isPaused else { return }
+        do {
+            switch outputKind {
+            case .keyboard: output = try KeyboardOutput(loadKeyMap())
+            case .gamepad: output = try GamepadOutput()
+            }
+        } catch {
+            Log.write("output: \(error.localizedDescription)")
+            outputProblem = error.localizedDescription
+        }
+    }
+
+    private func loadKeyMap() throws -> KeyMap {
+        guard FileManager.default.fileExists(atPath: keyMapURL.path) else { return .standard }
+        return try KeyMap.load(from: Data(contentsOf: keyMapURL))
+    }
+
+    private func refresh() {
+        let newLinks = Dictionary(uniqueKeysWithValues: Side.allCases.map { ($0, central.state(of: $0)) })
+        let newProblem = central.problem ?? outputProblem ?? keyboardPermissionProblem
+        // Publishing an unchanged value would redraw an open menu every second.
+        if newLinks != links { links = newLinks }
+        if newProblem != problem { problem = newProblem }
+        // Asked once a Joy-Con is there, so it doesn't cover the Bluetooth prompt.
+        if isConnected, outputKind == .keyboard, !hasAskedForKeyboard {
+            hasAskedForKeyboard = true
+            _ = KeyboardOutput.isAllowed(askingUser: true)
+        }
+    }
+
+    private var keyboardPermissionProblem: String? {
+        guard outputKind == .keyboard, !KeyboardOutput.isAllowed(askingUser: false) else { return nil }
+        return "Allow JoyBridge in System Settings > Privacy & Security > Accessibility."
+    }
+}

@@ -1,7 +1,7 @@
 name: ci
 
-# Pull requests only: a macOS minute on a private repo bills as ten, and main
-# only changes through a pull request that already passed.
+# Pull requests only: macOS minutes are the expensive ones on a private repo, and
+# main only changes through a pull request that already passed.
 on:
   pull_request:
 
@@ -26,3 +26,9 @@ jobs:
         run: swift test
       - name: Build the app
         run: ./scripts/build-app.sh
+      - name: Launch the app
+        run: |
+          open build/JoyBridge.app
+          sleep 5
+          cat ~/Library/Logs/JoyBridge.log
+          pgrep -x JoyBridge
