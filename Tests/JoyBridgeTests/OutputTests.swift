@@ -142,7 +142,7 @@ final class KeyboardOutputTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(0.25))
         output.update(state())
         let end = try XCTUnwrap(CGEvent(source: nil)).location
-        XCTAssertGreaterThan(abs(end.x - start.x), 100)
+        XCTAssertGreaterThan(abs(end.x - start.x), 150)
         XCTAssertEqual(end.y, start.y, accuracy: 1)
     }
 

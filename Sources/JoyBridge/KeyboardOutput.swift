@@ -10,11 +10,17 @@ protocol Output: AnyObject {
 /// Turns the Joy-Cons into key presses and pointer movement.
 final class KeyboardOutput: Output {
     private static let pointerInterval = 1.0 / 120
+    /// A longer stall moves the pointer no further than this, so it can't leap.
+    private static let longestStep = 0.1
 
     private let source = CGEventSource(stateID: .hidSystemState)
     private var mapper: InputMapper
     private var state = GamepadState()
     private var pointerTimer: Timer?
+    private var pointerMovedAt: TimeInterval = 0
+    /// Where the pointer is during a stick movement. macOS reports a position
+    /// late, so reading it back between events would lose some of them.
+    private var pointer = CGPoint.zero
     /// Movement too small to post yet. Events carry whole points only.
     private var pointerRemainder = SIMD2<Float>.zero
     private var heldMouseButtons: [MouseButton] = []
@@ -47,7 +53,8 @@ final class KeyboardOutput: Output {
         case .mouse(let button):
             heldMouseButtons.removeAll { $0 == button }
             if change.isDown { heldMouseButtons.append(button) }
-            postMouse(change.isDown ? button.downEvent : button.upEvent, button: button, at: pointerLocation)
+            let location = pointerTimer == nil ? Self.reportedPointer : pointer
+            postMouse(change.isDown ? button.downEvent : button.upEvent, button: button, at: location)
         }
     }
 
@@ -61,27 +68,34 @@ final class KeyboardOutput: Output {
             // Common modes let the stick move through an open menu.
             RunLoop.main.add(timer, forMode: .common)
             pointerTimer = timer
+            pointerMovedAt = ProcessInfo.processInfo.systemUptime
+            pointer = Self.reportedPointer
         }
     }
 
     private func movePointer() {
-        pointerRemainder += mapper.pointerVelocity(state) * Float(Self.pointerInterval)
+        // Timers fire late on a busy Mac, so the distance follows the clock.
+        let now = ProcessInfo.processInfo.systemUptime
+        let elapsed = min(now - pointerMovedAt, Self.longestStep)
+        pointerMovedAt = now
+        pointerRemainder += mapper.pointerVelocity(state) * Float(elapsed)
         let step = pointerRemainder.rounded(.towardZero)
         guard step != .zero else { return }
         pointerRemainder -= step
         let delta = CGVector(dx: Double(step.x), dy: Double(step.y))
-        let from = pointerLocation
+        let from = pointer
         var to = CGPoint(x: from.x + delta.dx, y: from.y + delta.dy)
         // Posting a point outside every display would lose the pointer.
         if !Self.isOnScreen(to) {
             to = [CGPoint(x: to.x, y: from.y), CGPoint(x: from.x, y: to.y)].first(where: Self.isOnScreen) ?? from
         }
+        pointer = to
         let button = heldMouseButtons.last
         // Games that capture the pointer read the deltas, not the position.
         postMouse(button?.dragEvent ?? .mouseMoved, button: button ?? .left, at: to, delta: delta)
     }
 
-    private var pointerLocation: CGPoint {
+    private static var reportedPointer: CGPoint {
         CGEvent(source: nil)?.location ?? .zero
     }
 
