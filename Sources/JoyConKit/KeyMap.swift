@@ -137,7 +137,7 @@ public struct KeyMap: Codable, Equatable, Sendable {
 
     /// The button that turns the gyro on. Empty when it always is.
     func gyroHold() throws -> Buttons {
-        gyroButton.isEmpty ? [] : try button(named: gyroButton)
+        gyroButton.isEmpty ? [] : try knownButton(named: gyroButton)
     }
 
     public static func load(from data: Data) throws -> KeyMap {
@@ -238,7 +238,7 @@ public struct InputMapper {
     ///   - gyroAiming: lets turning the right Joy-Con move the pointer.
     public init(_ map: KeyMap, mouseMode: Bool = false, gyroAiming: Bool = false) throws {
         keys = try Dictionary(uniqueKeysWithValues: map.buttons.map {
-            (try button(named: $0), try hostInput(named: $1))
+            (try knownButton(named: $0), try hostInput(named: $1))
         })
         directions = try Side.allCases.flatMap { side in
             let stick = map.stick(side)
@@ -325,7 +325,7 @@ public struct InputMapper {
     }
 }
 
-private func button(named name: String) throws -> Buttons {
+private func knownButton(named name: String) throws -> Buttons {
     guard let button = buttonNames[name] else {
         throw KeyMapError(errorDescription: "There is no button named \"\(name)\". "
             + "Buttons are \(buttonNames.keys.sorted().joined(separator: ", ")).")
