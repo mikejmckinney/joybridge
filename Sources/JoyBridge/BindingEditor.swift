@@ -22,7 +22,7 @@ struct BindingEditor: View {
                     .font(.system(size: 16, weight: .semibold))
                 Spacer()
                 if isPressed {
-                    Label("Pressed", systemImage: "circle.fill")
+                    Label(isStickMove ? "Moved" : "Pressed", systemImage: "circle.fill")
                         .labelStyle(.titleAndIcon)
                         .font(.system(size: 12, weight: .semibold))
                         .imageScale(.small)
@@ -113,7 +113,8 @@ private struct KeyMenu: View {
     @Binding var key: String?
 
     var body: some View {
-        LabeledContent(title) {
+        HStack {
+            Text(title).frame(width: 46, alignment: .leading)
             CapMenu(title: actionLabel(key), width: 170) {
                 Picker(title, selection: $key) {
                     Text(noAction).tag(String?.none)
