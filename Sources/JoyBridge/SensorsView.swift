@@ -17,7 +17,7 @@ struct SensorsView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             HStack {
-                Text("This is what reaches JoyBridge. To see what games get, resume and open the test page.")
+                Text("This is what reaches JoyBridge. To see what games get, \(bridge.isPaused ? "resume and " : "")open the test page.")
                     .foregroundStyle(Theme.muted)
                 Spacer()
                 Button { NSWorkspace.shared.open(Self.testPage) } label: { Text("Open Gamepad Test Page…").capLabel() }

@@ -281,6 +281,6 @@ extension Bridge {
         }
         let isSplit = outputKind == .twoGamepads
         if isStickMove { return isSplit || side == .left ? "Left stick" : "Right stick" }
-        return XboxReport.label(for: name, isSideways: isSplit) ?? "None"
+        return XboxReport.label(for: name, isSideways: isSplit) ?? noAction
     }
 }

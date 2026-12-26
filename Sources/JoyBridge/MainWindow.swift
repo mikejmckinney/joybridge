@@ -40,6 +40,9 @@ struct MainWindow: View {
         .frame(width: 1100, height: 708)
         .preferredColorScheme(.dark)
         .onAppear { bridge.monitor.isWatched = true }
+        // macOS puts the cursor in the first number field, where keys sent by
+        // the Joy-Cons would change it.
+        .task(id: page) { NSApp.keyWindow?.makeFirstResponder(nil) }
         .onDisappear { bridge.monitor.isWatched = false }
     }
 
@@ -178,7 +181,7 @@ private struct Footer: View {
         HStack(spacing: 10) {
             Circle().fill(bridge.problem == nil ? Theme.mint : Theme.warning).frame(width: 9, height: 9)
             Text(message).lineLimit(1).truncationMode(.tail)
-            if !bridge.isAllowed {
+            if bridge.needsAccessibility {
                 Button(action: SettingsPage.accessibility.open) { Text("Open Accessibility Settings…").capLabel() }
                     .buttonStyle(KeyCap())
             }
@@ -210,8 +213,9 @@ private struct Footer: View {
             bridge.actionLabel(
                 for: name, isOnSurface: monitor.surfaces.contains(KeyMap.buttons(on: .left).contains(name) ? .left : .right)
             )
-        }
-        return held.map(fullButtonLabel).joined(separator: " + ") + "  →  " + actions.joined(separator: " + ")
-            + (bridge.isPaused ? "  ·  Nothing sent" : "")
+        }.filter { $0 != noAction }
+        return held.map(fullButtonLabel).joined(separator: " + ") + "  →  "
+            + (actions.isEmpty ? "Nothing" : actions.joined(separator: " + "))
+            + (bridge.isPaused && !actions.isEmpty ? "  ·  Not sent while paused" : "")
     }
 }

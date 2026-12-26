@@ -39,6 +39,8 @@ func fullButtonLabel(_ name: String) -> String {
 }
 
 /// What a button does, as written on a key.
+let noAction = "None"
+
 func actionLabel(_ name: String?) -> String {
     let labels = [
         "leftmouse": "Left click", "rightmouse": "Right click", "middlemouse": "Middle click",
@@ -46,7 +48,7 @@ func actionLabel(_ name: String?) -> String {
         "rightcommand": "Right ⌘", "rightshift": "Right shift",
         "rightoption": "Right ⌥", "rightcontrol": "Right ⌃",
     ]
-    guard let name else { return "None" }
+    guard let name else { return noAction }
     return labels[name] ?? name.prefix(1).uppercased() + name.dropFirst()
 }
 
@@ -55,7 +57,7 @@ func stickLabel(_ stick: KeyMap.Stick) -> String {
     if stick.mouse == true { return "Pointer" }
     let keys = [stick.up, stick.left, stick.down, stick.right]
     if keys == ["up", "left", "down", "right"] { return "Arrows" }
-    if keys.allSatisfy({ $0 == nil }) { return "None" }
+    if keys.allSatisfy({ $0 == nil }) { return noAction }
     return keys.map { $0 == nil ? "–" : actionLabel($0) }.joined(separator: " ")
 }
 

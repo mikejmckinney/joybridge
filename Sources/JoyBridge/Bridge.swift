@@ -351,6 +351,9 @@ final class Bridge: ObservableObject {
         Log.write("control of this Mac: \(isAllowed ? "allowed" : "not allowed")")
     }
 
+    /// Whether the problem shown is the missing permission, which has a button.
+    var needsAccessibility: Bool { problem != nil && problem == permissionProblem }
+
     private var permissionProblem: String? {
         isAllowed ? nil : "Allow JoyBridge in System Settings > Privacy & Security > Accessibility."
     }

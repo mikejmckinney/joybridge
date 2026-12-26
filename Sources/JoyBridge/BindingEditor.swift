@@ -114,7 +114,7 @@ private struct KeyMenu: View {
 
     var body: some View {
         Picker(title, selection: $key) {
-            Text("None").tag(String?.none)
+            Text(noAction).tag(String?.none)
             ForEach(KeyMap.keyGroups, id: \.self) { names in
                 Divider()
                 ForEach(names, id: \.self) { Text(actionLabel($0)).tag(String?.some($0)) }

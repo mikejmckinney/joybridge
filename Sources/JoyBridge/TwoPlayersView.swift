@@ -27,7 +27,7 @@ private struct PlayerPanel: View {
     @ObservedObject var monitor: InputMonitor
 
     private static let scale: CGFloat = 0.62
-    private static let stage = CGSize(width: 520, height: 236)
+    private static let stage = CGSize(width: 490, height: 236)
 
     private var accent: Color { Theme.accentText(side, bridge.colors) }
 
@@ -38,9 +38,9 @@ private struct PlayerPanel: View {
     /// The four buttons beside the stick, by their place in this grip.
     private var diamond: [(name: String, label: CGSize)] {
         side == .left
-            ? [("right", CGSize(width: -62, height: -84)), ("down", CGSize(width: 118, height: 0)),
+            ? [("right", CGSize(width: -62, height: -84)), ("down", CGSize(width: 100, height: 0)),
                ("left", CGSize(width: 62, height: 82)), ("up", CGSize(width: -74, height: 82))]
-            : [("y", CGSize(width: -62, height: -84)), ("x", CGSize(width: 118, height: 0)),
+            : [("y", CGSize(width: -62, height: -84)), ("x", CGSize(width: 100, height: 0)),
                ("a", CGSize(width: 62, height: 82)), ("b", CGSize(width: -74, height: 82))]
     }
 
@@ -82,6 +82,8 @@ private struct PlayerPanel: View {
             )
             .rotationEffect(.degrees(side == .left ? -90 : 90))
             .opacity(isConnected ? 1 : 0.35)
+            // Turning a view doesn't turn the space it takes.
+            .frame(width: Self.stage.width, height: Self.stage.height)
             Canvas { context, size in
                 for (name, label) in diamond {
                     let start = place(name, in: size)
@@ -113,23 +115,25 @@ private struct PlayerPanel: View {
 
     private var table: some View {
         VStack(spacing: 0) {
-            row("Stick", bridge.actionLabel(for: side.stick, isStickMove: true), isLit: monitor.tilted.contains(side))
+            row([(isLit: monitor.tilted.contains(side), "Stick", bridge.actionLabel(for: side.stick, isStickMove: true))])
             ForEach(rows, id: \.self) { names in
                 Rule()
-                row(
-                    names.map(buttonLabel).joined(separator: " / "),
-                    names.map { bridge.actionLabel(for: $0) }.joined(separator: " / "),
-                    isLit: !monitor.pressed.isDisjoint(with: names)
-                )
+                row(names.map { (monitor.pressed.contains($0), buttonLabel($0), bridge.actionLabel(for: $0)) })
             }
         }
     }
 
-    private func row(_ input: String, _ output: String, isLit: Bool) -> some View {
-        HStack {
-            Text(input).fontWeight(.semibold).foregroundStyle(isLit ? Theme.mint : accent)
+    private func row(_ controls: [(isLit: Bool, input: String, output: String)]) -> some View {
+        HStack(spacing: 5) {
+            ForEach(controls, id: \.input) { control in
+                if control.input != controls[0].input { Text("/").foregroundStyle(Theme.muted) }
+                Text(control.input).fontWeight(.semibold).foregroundStyle(control.isLit ? Theme.mint : accent)
+            }
             Spacer()
-            Text(output).foregroundStyle(isLit ? Theme.mint : Theme.text)
+            ForEach(controls, id: \.input) { control in
+                if control.input != controls[0].input { Text("/").foregroundStyle(Theme.muted) }
+                Text(control.output).foregroundStyle(control.isLit ? Theme.mint : Theme.text)
+            }
         }
         .font(.system(size: 14))
         .frame(height: 33)
