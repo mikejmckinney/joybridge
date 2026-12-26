@@ -76,7 +76,7 @@ A profile keeps its own output, buttons, speeds, Mouse Mode and Gyro Aiming. Mak
 one per game with **Profile > New Profile…** in the window. It starts as a copy
 of the one in use. Switch in the window or the menu.
 
-<img src="docs/general.webp" width="660" alt="The General page: both Joy-Cons, low battery notifications and permissions on the left, and Start at login, Appearance and the profile with Add App, Export, Import and Restore Defaults on the right.">
+<img src="docs/general.webp" width="660" alt="The General page: both Joy-Cons, low battery notifications, Turn off when not used and permissions on the left, and Start at login, Appearance and the profile with Add App, Export, Import and Restore Defaults on the right.">
 
 **General** has the rest for the profile in use:
 
