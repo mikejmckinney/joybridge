@@ -160,7 +160,10 @@ final class Bridge: ObservableObject {
     func choose(_ kind: OutputKind) { change("Output") { $0.active.output = kind } }
     func setMouseMode(_ isOn: Bool) { change("Mouse mode") { $0.active.isMouseModeOn = isOn } }
     func setGyro(_ isOn: Bool) { change("Gyro aiming") { $0.active.isGyroOn = isOn } }
-    func use(_ map: KeyMap, change name: String) { change(name) { $0.active.keyMap = map.withinLimits() } }
+    /// - Parameter slider: which one is being dragged, if that is the cause.
+    func use(_ map: KeyMap, change name: String, slider: AnyHashable? = nil) {
+        change(name, slider: slider) { $0.active.keyMap = map.withinLimits() }
+    }
     func use(_ map: GamepadMap, change name: String) {
         let path: WritableKeyPath<Profile, GamepadMap> = outputKind == .twoGamepads ? \.twoGamepads : \.gamepad
         change(name) { $0.active[keyPath: path] = map }
@@ -184,19 +187,21 @@ final class Bridge: ObservableObject {
 
     /// Changes the profiles, saves them and applies the one in use.
     /// - Parameter name: what was changed, for Undo.
-    func change(_ name: String, _ edit: (inout ProfileList) -> Void) {
+    func change(_ name: String, slider: AnyHashable? = nil, _ edit: (inout ProfileList) -> Void) {
         var changed = profiles
         edit(&changed)
         guard changed != profiles else { return }
-        history.add(name, before: profiles, now: ProcessInfo.processInfo.systemUptime)
+        history.add(name, before: profiles, slider: slider, now: ProcessInfo.processInfo.systemUptime)
         use(changed)
     }
 
     /// What Undo would take back.
-    var lastChange: String? { history.last }
+    var lastChange: String? {
+        history.last.map { $0.profile == profiles.active.name ? $0.name : "\($0.name) in \($0.profile)" }
+    }
 
     func undo() {
-        if let before = history.undo() { use(before) }
+        if let before = history.undo(profiles) { use(before) }
     }
 
     /// Every change of the profiles goes through here.

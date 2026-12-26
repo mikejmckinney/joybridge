@@ -135,7 +135,7 @@ struct NumberRow: View {
             value: Binding(get: { bridge.keyMap[keyPath: path] * scale }, set: { value in
                 var map = bridge.keyMap
                 map[keyPath: path] = value / scale
-                bridge.use(map, change: title)
+                bridge.use(map, change: title, slider: path)
             }),
             range: range.lowerBound * scale...range.upperBound * scale, step: step,
             standard: KeyMap.standard[keyPath: path] * scale

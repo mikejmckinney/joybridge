@@ -63,7 +63,7 @@ final class CombinationTests: XCTestCase {
 
 final class KeyRecordingTests: XCTestCase {
     func testRecordsAKeyWithWhatIsHeld() {
-        let recording = KeyRecording()
+        var recording = KeyRecording()
         XCTAssertEqual(recording.press(49, held: []), "space")
         XCTAssertEqual(recording.press(8, held: ["command", "control"]), "control+command+c")
         XCTAssertNil(recording.press(200, held: []))
@@ -80,6 +80,18 @@ final class KeyRecordingTests: XCTestCase {
         XCTAssertNil(recording.changeModifier(57, held: []), "Caps Lock is no key to hold")
     }
 
+    func testAModifierUsedWithAnUnknownKeyIsNotRecorded() {
+        var recording = KeyRecording()
+        XCTAssertNil(recording.changeModifier(55, held: ["command"]))
+        XCTAssertNil(recording.changeModifier(56, held: ["command", "shift"]))
+        XCTAssertNil(recording.press(82, held: ["command", "shift"]), "0 on the keypad")
+        XCTAssertNil(recording.changeModifier(56, held: ["command"]))
+        XCTAssertNil(recording.changeModifier(55, held: []))
+        XCTAssertNil(recording.press(82, held: []))
+        XCTAssertNil(recording.changeModifier(55, held: ["command"]))
+        XCTAssertEqual(recording.changeModifier(55, held: []), "command", "the next try works")
+    }
+
     /// Recording and the grid in the editor have to agree on the names.
     func testEveryKeyCodeHasOneName() {
         for name in KeyMap.keyGroups.dropFirst().joined() {
@@ -90,6 +102,22 @@ final class KeyRecordingTests: XCTestCase {
 }
 
 final class ClashTests: XCTestCase {
+    /// The editor says that such a stick moves the pointer, and nothing else.
+    func testAPointerStickKeepsItsKeysWithoutPressingThem() throws {
+        var map = KeyMap.standard
+        let w = HostInput.key(13)
+        var mapper = try InputMapper(map)
+        XCTAssertEqual(mapper.update(state(left: SIMD2(0, 1))), [HostInputChange(input: w, isDown: true)])
+        map.leftStick.mouse = true
+        try mapper.use(map, mouseMode: false, gyroAiming: false)
+        XCTAssertEqual(mapper.update(state(left: SIMD2(0, 1))), [HostInputChange(input: w, isDown: false)])
+        XCTAssertEqual(mapper.update(state(left: SIMD2(0, -1))), [])
+        XCTAssertTrue(mapper.isPointerActive)
+        map.leftStick.mouse = false
+        try mapper.use(map, mouseMode: false, gyroAiming: false)
+        XCTAssertEqual(mapper.update(state(left: SIMD2(0, 1))), [HostInputChange(input: w, isDown: true)])
+    }
+
     func testFindsWhatElsePressesAKey() {
         var map = KeyMap.standard
         XCTAssertEqual(map.slots(pressing: "space", besides: .button("a")), [.button("b")])
@@ -182,19 +210,51 @@ final class HistoryTests: XCTestCase {
         var history = History()
         XCTAssertNil(history.last)
         history.add("A", before: list(1), now: 0)
-        history.add("B", before: list(2), now: 0.1)
-        XCTAssertEqual(history.last, "B")
-        XCTAssertEqual(history.undo(), list(2))
-        XCTAssertEqual(history.undo(), list(1))
-        XCTAssertNil(history.undo())
+        history.add("A", before: list(2), now: 0.1)
+        XCTAssertEqual(history.last?.name, "A")
+        XCTAssertEqual(history.undo(list(3)), list(2), "only sliders are taken together")
+        XCTAssertEqual(history.undo(list(2)), list(1))
+        XCTAssertNil(history.undo(list(1)))
     }
 
     func testDraggingASliderIsOneStep() {
         var history = History()
-        for tick in 0..<200 { history.add("Speed", before: list(Float(tick)), now: Double(tick) / 60) }
-        history.add("Speed", before: list(500), now: 10)
-        XCTAssertEqual(history.undo(), list(500), "a second drag later is its own step")
-        XCTAssertEqual(history.undo(), list(0))
+        for tick in 0..<200 { history.add("Speed", before: list(Float(tick)), slider: 1, now: Double(tick) / 60) }
+        history.add("Speed", before: list(300), slider: 2, now: 3.4)
+        history.add("Speed", before: list(500), slider: 2, now: 10)
+        XCTAssertEqual(history.undo(list(600)), list(500), "a second drag later is its own step")
+        XCTAssertEqual(history.undo(list(500)), list(300), "so is another slider with the same name")
+        XCTAssertEqual(history.undo(list(300)), list(0))
         XCTAssertNil(history.last)
+    }
+
+    func testTheSameSliderInTwoProfiles() {
+        var history = History(), profiles = list(1)
+        profiles.addCopy(named: "Two")
+        profiles.choose("One")
+        func setSpeed(_ speed: Float, now: TimeInterval) {
+            history.add("Speed", before: profiles, slider: 1, now: now)
+            profiles.active.keyMap.mouseSpeed = speed
+        }
+        setSpeed(10, now: 0)
+        profiles.choose("Two")
+        setSpeed(20, now: 0.2)
+
+        profiles = history.undo(profiles)!
+        XCTAssertEqual(profiles.active.name, "Two")
+        XCTAssertEqual(profiles.active.keyMap.mouseSpeed, 1)
+        XCTAssertEqual(history.last?.profile, "One")
+        profiles = history.undo(profiles)!
+        XCTAssertEqual(profiles.active.name, "Two", "undoing doesn't switch the profile")
+        profiles.choose("One")
+        XCTAssertEqual(profiles.active.keyMap.mouseSpeed, 1)
+    }
+
+    func testUndoingADeletionGoesBackToTheProfile() {
+        var history = History(), profiles = list(1)
+        profiles.addCopy(named: "Two")
+        history.add("Delete profile", before: profiles, now: 0)
+        profiles.removeActive()
+        XCTAssertEqual(history.undo(profiles)?.active.name, "Two")
     }
 }

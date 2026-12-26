@@ -239,6 +239,8 @@ public struct InputMapper {
         })
         directions = try Side.allCases.flatMap { side in
             let stick = map[stick: side]
+            // Its keys stay in the map, for when it goes back to them.
+            if stick.mouse == true { return [Direction]() }
             let tilts: [(String?, (SIMD2<Float>) -> Float)] = [
                 (stick.up, { $0.y }), (stick.down, { -$0.y }), (stick.left, { -$0.x }), (stick.right, { $0.x }),
             ]
