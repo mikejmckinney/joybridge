@@ -8,6 +8,8 @@ final class LowBatteryTests: XCTestCase {
     private var status = UNAuthorizationStatus.notDetermined
     private var shown: [String] = []
     private var defaults: UserDefaults!
+    private var now: TimeInterval = 0
+    private let joyCon = UUID()
 
     override func setUp() {
         defaults = UserDefaults(suiteName: "LowBatteryTests")
@@ -20,8 +22,12 @@ final class LowBatteryTests: XCTestCase {
                 ask: { [unowned self] in self.answer = $0 }, status: { [unowned self] in $0(self.status) },
                 show: { [unowned self] title, _, _ in self.shown.append(title) }
             ),
-            defaults: defaults
+            defaults: defaults, clock: { [unowned self] in self.now }
         )
+    }
+
+    private func check(_ lowBattery: LowBattery, level: Int) {
+        lowBattery.check(.left, joyCon: joyCon, Battery(level: level, volts: 3.0, source: .gauge))
     }
 
     func testAllowingItLaterInSystemSettingsIsEnough() {
@@ -40,8 +46,44 @@ final class LowBatteryTests: XCTestCase {
         lowBattery.refresh()
         XCTAssertEqual(lowBattery.permission, .allowed)
         XCTAssertEqual(shown, ["Low battery notifications are on"], "once")
-        lowBattery.check(.left, joyCon: UUID(), Battery(level: 1, volts: 3.0, source: .gauge))
-        XCTAssertEqual(shown.last, "Left Joy-Con: 20% battery left")
+    }
+
+    func testABatteryThatIsLowWhileMacOSRefusesIsToldOnceAllowed() {
+        let lowBattery = lowBattery()
+        lowBattery.turn(true)
+        answer?(false)
+        status = .denied
+        for _ in 0..<10 { check(lowBattery, level: 1) }
+        XCTAssertEqual(shown, [])
+        // Allowed in System Settings while JoyBridge's window is closed.
+        status = .authorized
+        now = 59
+        check(lowBattery, level: 1)
+        XCTAssertEqual(shown, [], "looks once a minute")
+        now = 60
+        for _ in 0..<10 { check(lowBattery, level: 1) }
+        XCTAssertEqual(shown, ["Low battery notifications are on", "Left Joy-Con: 20% battery left"])
+    }
+
+    func testWarnsAfterARestartWithoutTheWindow() {
+        lowBattery().turn(true)
+        status = .authorized
+        let later = lowBattery()
+        check(later, level: 1)
+        XCTAssertEqual(shown, ["Left Joy-Con: 20% battery left"])
+    }
+
+    func testSeesARechargeWhileItIsOff() {
+        let lowBattery = lowBattery()
+        lowBattery.turn(true)
+        answer?(true)
+        check(lowBattery, level: 1)
+        lowBattery.turn(false)
+        check(lowBattery, level: 9)
+        lowBattery.turn(true)
+        answer?(true)
+        check(lowBattery, level: 1)
+        XCTAssertEqual(shown.filter { $0.contains("20%") }.count, 2)
     }
 
     func testAllowingItRightAwayTellsOnce() {
@@ -62,7 +104,7 @@ final class LowBatteryTests: XCTestCase {
         XCTAssertEqual(later.permission, .allowed)
         later.turn(false)
         later.refresh()
-        later.check(.left, joyCon: UUID(), Battery(level: 0, volts: 2.8, source: .gauge))
+        check(later, level: 0)
         XCTAssertEqual(shown, [])
         XCTAssertFalse(lowBattery().isOn)
     }

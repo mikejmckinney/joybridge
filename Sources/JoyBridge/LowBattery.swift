@@ -7,6 +7,9 @@ final class LowBattery: ObservableObject {
     enum Permission { case unknown, asking, refused, allowed }
 
     private static let key = "lowBatteryNotifications"
+    /// How often to see if macOS allows them now, in seconds. The window, which
+    /// looks each time it comes to the front, may be closed.
+    private static let interval: TimeInterval = 60
 
     /// What the user wants. Stays on while macOS refuses, so allowing it there
     /// is enough.
@@ -14,12 +17,18 @@ final class LowBattery: ObservableObject {
     @Published private(set) var permission = Permission.unknown
 
     private var watch = BatteryWatch()
+    private var refreshedAt = -TimeInterval.infinity
     private let mac: MacNotifications
     private let defaults: UserDefaults
+    private let clock: () -> TimeInterval
 
-    init(mac: MacNotifications = .real, defaults: UserDefaults = .standard) {
+    init(
+        mac: MacNotifications = .real, defaults: UserDefaults = .standard,
+        clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    ) {
         self.mac = mac
         self.defaults = defaults
+        self.clock = clock
         isOn = defaults.bool(forKey: Self.key)
     }
 
@@ -34,6 +43,7 @@ final class LowBattery: ObservableObject {
 
     /// Reads what System Settings says now, because the user can change it there.
     func refresh() {
+        refreshedAt = clock()
         mac.status { [weak self] status in
             switch status {
             case .denied: self?.update(.refused)
@@ -43,8 +53,11 @@ final class LowBattery: ObservableObject {
         }
     }
 
+    /// Call it often, also while the battery is full.
     func check(_ side: Side, joyCon: UUID, _ battery: Battery) {
-        guard isOn, let percent = watch.warning(for: joyCon, battery) else { return }
+        if isOn, permission != .allowed, clock() - refreshedAt >= Self.interval { refresh() }
+        let canTell = isOn && permission == .allowed
+        guard let percent = watch.warning(for: joyCon, battery, canTell: canTell) else { return }
         Log.write("\(side): battery low, \(percent)%")
         // A later one for the same Joy-Con takes the place of the first.
         mac.show("\(side.name): \(percent)% battery left", "It charges on the Switch 2 or in a charging grip.", side.rawValue)

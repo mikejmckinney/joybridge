@@ -129,16 +129,16 @@ final class BatteryWatchTests: XCTestCase {
 
     func testTellsEachStepOnce() {
         var watch = BatteryWatch()
-        let warnings = [3, 2, 1, 1, 2, 1, 0, 0, 1].map { watch.warning(for: joyCon, battery($0)) }
+        let warnings = [3, 2, 1, 1, 2, 1, 0, 0, 1].map { watch.warning(for: joyCon, battery($0), canTell: true) }
         XCTAssertEqual(warnings, [nil, nil, 20, nil, nil, nil, 10, nil, nil])
-        XCTAssertNil(watch.warning(for: joyCon, battery(9)))
-        XCTAssertEqual(watch.warning(for: joyCon, battery(1)), 20, "charged since")
-        XCTAssertEqual(watch.warning(for: UUID(), battery(1)), 20, "another Joy-Con")
+        XCTAssertNil(watch.warning(for: joyCon, battery(9), canTell: true))
+        XCTAssertEqual(watch.warning(for: joyCon, battery(1), canTell: true), 20, "charged since")
+        XCTAssertEqual(watch.warning(for: UUID(), battery(1), canTell: true), 20, "another Joy-Con")
     }
 
     func testNeverTrustsAGuess() {
         var watch = BatteryWatch()
-        XCTAssertNil(watch.warning(for: joyCon, battery(0, .guess)))
-        XCTAssertEqual(watch.warning(for: joyCon, battery(0, .scale)), 10)
+        XCTAssertNil(watch.warning(for: joyCon, battery(0, .guess), canTell: true))
+        XCTAssertEqual(watch.warning(for: joyCon, battery(0, .scale), canTell: true), 10)
     }
 }
