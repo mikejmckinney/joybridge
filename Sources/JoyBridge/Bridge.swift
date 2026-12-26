@@ -13,6 +13,7 @@ final class Bridge: ObservableObject {
     /// Whether the user lets JoyBridge control the Mac. Nothing works without it.
     @Published private(set) var isAllowed = Accessibility.isAllowed(askingUser: false)
 
+    let version: String
     let updater = Updater.make()
     let monitor = InputMonitor()
     private let central = JoyConCentral()
@@ -31,13 +32,15 @@ final class Bridge: ObservableObject {
     init(file: ProfileFile = .standard) {
         self.file = file
         // JoyBridge 0.1.6 and older kept these two outside the key map.
-        (profiles, fileProblem) = file.load(fallback: Profile(
+        let stored = file.load(fallback: Profile(
             name: "Default", output: GamepadOutput.isEntitled ? .gamepad : .keyboard,
             isMouseModeOn: UserDefaults.standard.bool(forKey: "mouseMode"),
             isGyroOn: UserDefaults.standard.bool(forKey: "gyroAiming"), keyMap: .standard
         ))
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] ?? "development build"
-        Log.write("JoyBridge \(version), \(ProcessInfo.processInfo.operatingSystemVersionString)")
+        profiles = stored.list
+        fileProblem = stored.problem
+        version = "JoyBridge \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] ?? "development build")"
+        Log.write("\(version), \(ProcessInfo.processInfo.operatingSystemVersionString)")
         let approved = UserDefaults.standard.stringArray(forKey: Self.approvedKey) ?? []
         gate = InputGate(approved: Set(approved.compactMap(UUID.init)))
         logPermission()
