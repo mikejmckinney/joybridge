@@ -36,6 +36,18 @@ final class ProfileListTests: XCTestCase {
         XCTAssertEqual(list.active.name, "profile 2")
     }
 
+    func testALongNameSurvivesTheFile() throws {
+        let long = String(repeating: "Palworld ", count: 9)
+        var list = ProfileList(profile("One"))
+        for _ in 0..<12 { list.addCopy(named: long) }
+        XCTAssertEqual(Set(list.names).count, 13)
+        XCTAssertTrue(list.names.allSatisfy { $0.count <= 40 }, "\(list.names)")
+        for name in list.names {
+            list.choose(name)
+            XCTAssertEqual(try ProfileList.load(from: list.json()), list, name)
+        }
+    }
+
     func testTheLastProfileStays() {
         var list = ProfileList(profile("One"))
         list.addCopy(named: "Two")

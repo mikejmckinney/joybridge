@@ -143,7 +143,13 @@ final class Bridge: ObservableObject {
 
     /// Changes the profiles, saves them and applies the one in use.
     func change(_ edit: (inout ProfileList) -> Void) {
+        let before = profiles.active.name
         edit(&profiles)
+        // What a match measures belongs to the profile it started in.
+        if profiles.active.name != before, let gamepad = output as? GamepadOutput, gamepad.match != nil {
+            gamepad.match = nil
+            follow(.stopped)
+        }
         fileProblem = nil
         do {
             try file.save(profiles)
@@ -194,9 +200,12 @@ final class Bridge: ObservableObject {
         case .running: break
         case .step: central.play(.full, for: 0.12)
         case .stopped: Log.write("gyro: matching stopped")
-        case .done(let map):
-            Log.write("gyro: matched, \(map.gyroSummary)")
+        case .done(let start, let fullTurn):
+            var map = keyMap
+            map.gyroStickStart = start
+            map.gyroStickFullTurn = fullTurn
             use(map)
+            Log.write("gyro: matched, \(keyMap.gyroSummary)")
             central.play(.full, for: 0.8)
         }
     }
