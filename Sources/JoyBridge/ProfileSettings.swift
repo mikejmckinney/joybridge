@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 struct ProfileSettings: View {
     @ObservedObject var bridge: Bridge
     @State private var problem: String?
-    @State private var isAskingToReset = false
+    @State private var toReset: String?
 
     private var profile: Profile { bridge.profiles.active }
 
@@ -23,7 +23,7 @@ struct ProfileSettings: View {
                 }
                 CapMenu(title: "Add App") {
                     ForEach(AppInfo.running.filter { !profile.apps.contains($0.id) }) { app in
-                        Button(app.name) { add(app) }
+                        Button(app.name) { add(app, to: profile.name) }
                     }
                     Divider()
                     Button("Choose…", action: chooseApp)
@@ -33,10 +33,13 @@ struct ProfileSettings: View {
         HStack(spacing: 10) {
             Button(action: export) { Text("Export…").capLabel() }.buttonStyle(KeyCap())
             Button(action: chooseFile) { Text("Import…").capLabel() }.buttonStyle(KeyCap())
-            Button { isAskingToReset = true } label: { Text("Restore Defaults…").capLabel() }.buttonStyle(KeyCap())
-                .confirmationDialog("Restore the defaults of “\(profile.name)”?", isPresented: $isAskingToReset) {
-                    Button("Restore Defaults", role: .destructive) { bridge.restoreDefaults() }
-                } message: {
+            Button { toReset = profile.name } label: { Text("Restore Defaults…").capLabel() }.buttonStyle(KeyCap())
+                .confirmationDialog(
+                    "Restore the defaults of “\(toReset ?? "")”?",
+                    isPresented: Binding(get: { toReset != nil }, set: { if !$0 { toReset = nil } }), presenting: toReset
+                ) { profile in
+                    Button("Restore Defaults", role: .destructive) { bridge.restoreDefaults(of: profile) }
+                } message: { _ in
                     Text("Its buttons, speeds and gyro settings go back to how they started. Its apps and other profiles stay.")
                 }
         }
@@ -47,8 +50,8 @@ struct ProfileSettings: View {
         }
     }
 
-    private func add(_ app: AppInfo) {
-        bridge.change("Add \(app.name)") { $0.add(app: app.id) }
+    private func add(_ app: AppInfo, to profile: String) {
+        bridge.change("Add \(app.name)", in: profile) { $0.add(app: app.id) }
     }
 
     private func chooseApp() {
@@ -56,13 +59,14 @@ struct ProfileSettings: View {
         panel.allowedContentTypes = [.application]
         panel.directoryURL = URL(filePath: "/Applications")
         panel.prompt = "Add"
+        let profile = profile.name
         panel.begin { answer in
             guard answer == .OK, let url = panel.url else { return }
             guard let app = Bundle(url: url)?.bundleIdentifier else {
                 problem = "\(url.lastPathComponent) has no identifier. Open it, then pick it from Add App."
                 return
             }
-            add(AppInfo(app))
+            add(AppInfo(app), to: profile)
         }
     }
 

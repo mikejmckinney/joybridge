@@ -176,9 +176,9 @@ final class Bridge: ObservableObject {
         change(name) { $0.active[keyPath: path] = map }
     }
 
-    /// Everything of the profile in use but its name and output.
-    func restoreDefaults() {
-        change("Restore defaults") {
+    /// Everything of a profile but its name, output and apps.
+    func restoreDefaults(of profile: String) {
+        change("Restore defaults", in: profile) {
             $0.active.keyMap = .standard
             $0.active.gamepad = .standard
             $0.active.twoGamepads = .sideways
@@ -207,6 +207,12 @@ final class Bridge: ObservableObject {
         guard changed != profiles else { return }
         history.add(name, before: profiles, slider: slider, now: ProcessInfo.processInfo.systemUptime)
         use(changed)
+    }
+
+    /// Changes the profile that a question was about, whichever is in use by the
+    /// time it is answered.
+    func change(_ name: String, in profile: String, _ edit: (inout ProfileList) -> Void) {
+        change(name) { $0.edit(profile, edit) }
     }
 
     /// What Undo would take back.
@@ -250,7 +256,7 @@ final class Bridge: ObservableObject {
     }
 
     func matchGyro() {
-        let map = keyMap
+        let map = keyMap, profile = profiles.active.name
         guard let gamepad = output as? GamepadOutput, let match = attempt({ try GyroMatch(map) })
         else { return refresh() }
         let alert = NSAlert()
@@ -267,9 +273,14 @@ final class Bridge: ObservableObject {
         alert.addButton(withTitle: "Start")
         alert.addButton(withTitle: "Cancel")
         show(alert) { [weak self, weak gamepad] answer in
-            guard answer == .alertFirstButtonReturn else { return }
-            gamepad?.onMatch = { self?.follow($0) }
-            gamepad?.match = match
+            guard let self, answer == .alertFirstButtonReturn else { return }
+            // An app can bring another profile while the question is open, with
+            // another button to hold.
+            guard let gamepad, self.output === gamepad, self.profiles.active.name == profile else {
+                return self.matchObstacle == nil ? self.matchGyro() : self.refresh()
+            }
+            gamepad.onMatch = { [weak self] in self?.follow($0) }
+            gamepad.match = match
         }
     }
 

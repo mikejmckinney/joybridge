@@ -45,10 +45,14 @@ struct MainWindow: View {
         // macOS puts the cursor in the first number field, where keys sent by
         // the Joy-Cons would change it.
         .task(id: [page.rawValue, "\(showsSensors)"]) { Self.window?.makeFirstResponder(nil) }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
-            if let window = note.object as? NSWindow, window == Self.window { window.makeFirstResponder(nil) }
-        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification), perform: endTyping)
+        // Before an app can bring another profile, which would get the number.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification), perform: endTyping)
         .onDisappear { bridge.monitor.isWatched = false }
+    }
+
+    private func endTyping(_ note: Notification) {
+        if let window = note.object as? NSWindow, window == Self.window { window.makeFirstResponder(nil) }
     }
 
     @ViewBuilder private var content: some View {
@@ -129,12 +133,22 @@ private struct TopBar: View {
 }
 
 private struct ProfileMenu: View {
-    private enum Question { case new, rename }
+    /// Each with the profile it is about.
+    private enum Question {
+        case new(copyOf: String), rename(String)
+
+        var title: String {
+            switch self {
+            case .new: "New profile"
+            case .rename(let profile): "Rename “\(profile)”"
+            }
+        }
+    }
 
     @ObservedObject var bridge: Bridge
     @State private var question: Question?
     @State private var name = ""
-    @State private var isAskingToDelete = false
+    @State private var toDelete: String?
 
     var body: some View {
         CapMenu(title: "Profile: \(shortProfileName(bridge.profiles.active.name))") {
@@ -148,36 +162,43 @@ private struct ProfileMenu: View {
             Divider()
             Button("New Profile…") {
                 name = ""
-                question = .new
+                question = .new(copyOf: bridge.profiles.active.name)
             }
             Button("Rename…") {
                 name = bridge.profiles.active.name
-                question = .rename
+                question = .rename(name)
             }
-            Button("Delete…") { isAskingToDelete = true }
+            Button("Delete…") { toDelete = bridge.profiles.active.name }
                 .disabled(bridge.profiles.names.count == 1)
         }
         .fixedSize()
         .help("A profile keeps its own output, buttons, speeds and gyro settings. Apps can bring it on: see General.")
         .alert(
-            question == .rename ? "Rename the profile" : "New profile",
-            isPresented: Binding(get: { question != nil }, set: { if !$0 { question = nil } }), presenting: question
+            question?.title ?? "", isPresented: Binding(get: { question != nil }, set: { if !$0 { question = nil } }),
+            presenting: question
         ) { asked in
             TextField("Name", text: $name)
-            Button(asked == .rename ? "Rename" : "Create") {
-                if asked == .rename {
-                    bridge.change("Rename profile") { $0.renameActive(to: name) }
-                } else {
-                    bridge.change("New profile") { $0.addCopy(named: name) }
+            switch asked {
+            case .new(let source):
+                Button("Create") {
+                    bridge.change("New profile") {
+                        $0.choose(source)
+                        $0.addCopy(named: name)
+                    }
                 }
+            case .rename(let profile):
+                Button("Rename") { bridge.change("Rename profile", in: profile) { $0.renameActive(to: name) } }
             }
             Button("Cancel", role: .cancel) {}
         } message: { asked in
-            if asked == .new { Text("It starts as a copy of “\(bridge.profiles.active.name)”. A game's name works well.") }
+            if case .new(let source) = asked { Text("It starts as a copy of “\(source)”. A game's name works well.") }
         }
-        .confirmationDialog("Delete “\(bridge.profiles.active.name)”?", isPresented: $isAskingToDelete) {
-            Button("Delete", role: .destructive) { bridge.change("Delete profile") { $0.removeActive() } }
-        } message: {
+        .confirmationDialog(
+            "Delete “\(toDelete ?? "")”?",
+            isPresented: Binding(get: { toDelete != nil }, set: { if !$0 { toDelete = nil } }), presenting: toDelete
+        ) { profile in
+            Button("Delete", role: .destructive) { bridge.change("Delete profile", in: profile) { $0.removeActive() } }
+        } message: { _ in
             Text("Its button, speed and gyro settings go too.")
         }
     }

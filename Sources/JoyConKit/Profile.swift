@@ -67,7 +67,7 @@ extension Profile {
     public static func load(from data: Data) throws -> Profile {
         var profile = try decodeSettings(Profile.self, from: data)
         profile.keyMap = profile.keyMap.withinLimits()
-        _ = try InputMapper(profile.keyMap)
+        try profile.keyMap.checkNames()
         return profile
     }
 
@@ -103,6 +103,16 @@ public struct ProfileList: Codable, Equatable, Sendable {
 
     public mutating func choose(_ name: String) {
         if names.contains(name) { current = name }
+    }
+
+    /// Changes one profile as if it were in use, and leaves the one in use alone.
+    /// A question about a profile can still be open when an app brings another.
+    public mutating func edit(_ name: String, _ change: (inout ProfileList) -> Void) {
+        guard names.contains(name) else { return }
+        let used = active.name
+        current = name
+        change(&self)
+        if used != name { choose(used) }
     }
 
     /// Copies the profile in use and switches to the copy.

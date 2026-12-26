@@ -41,6 +41,8 @@ struct ControlsView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onChange(of: bridge.outputKind) { editing = nil }
+        // An open editor belongs to the profile it was opened for.
+        .onChange(of: bridge.profiles.active.name) { editing = nil }
     }
 
     private static func at(_ point: CGPoint) -> CGPoint {

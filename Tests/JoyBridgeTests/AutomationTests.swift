@@ -34,7 +34,64 @@ final class ProfileAppsTests: XCTestCase {
     }
 }
 
+final class AnsweredLaterTests: XCTestCase {
+    /// Two profiles with Halo in use, as after an app brought it while a question
+    /// about Default was open.
+    private var list: ProfileList {
+        var list = ProfileList(profile("Default", apps: ["finder"]))
+        list.addCopy(named: "Halo")
+        list.add(app: "calculator")
+        return list
+    }
+
+    func testTheAnswerGoesToTheProfileInQuestion() {
+        var deleted = list
+        deleted.edit("Default") { $0.removeActive() }
+        XCTAssertEqual(deleted.names, ["Halo"])
+
+        var renamed = list
+        renamed.edit("Default") { $0.renameActive(to: "Desktop") }
+        XCTAssertEqual(renamed.names, ["Desktop", "Halo"])
+        XCTAssertEqual(renamed.active.name, "Halo", "the one in use stays in use")
+
+        var added = list
+        added.edit("Default") { $0.add(app: "calculator") }
+        XCTAssertEqual(added.name(for: "calculator"), "Default")
+        XCTAssertEqual(added.active.name, "Halo")
+
+        var changed = list
+        changed.edit("Default") { $0.active.keyMap.mouseSpeed = 300 }
+        XCTAssertEqual(changed.active, list.active)
+        changed.choose("Default")
+        XCTAssertEqual(changed.active.keyMap.mouseSpeed, 300)
+    }
+
+    func testTheOneInUseAndOneThatIsGone() {
+        var list = list
+        list.edit("Halo") { $0.renameActive(to: "Reach") }
+        XCTAssertEqual(list.active.name, "Reach")
+        let before = list
+        list.edit("Halo") { $0.removeActive() }
+        XCTAssertEqual(list, before)
+    }
+}
+
 final class ProfileImportTests: XCTestCase {
+    /// A stick that moves the pointer keeps its keys, so a wrong one would only
+    /// show once it goes back to them.
+    func testRefusesAWrongKeyBehindAPointerStick() throws {
+        for path in [\KeyMap.Stick.up, \.down, \.left, \.right] {
+            var hidden = profile("Halo")
+            hidden.keyMap.leftStick.mouse = true
+            XCTAssertNoThrow(try Profile.load(from: hidden.json()))
+            hidden.keyMap.leftStick[keyPath: path] = "spacebar"
+            XCTAssertNoThrow(try InputMapper(hidden.keyMap), "nothing uses it yet")
+            XCTAssertThrowsError(try Profile.load(from: hidden.json())) {
+                XCTAssertTrue($0.localizedDescription.contains("spacebar"), "\($0)")
+            }
+        }
+    }
+
     func testComesBackTheSameUnderAFreeName() throws {
         var halo = profile("Halo", apps: ["halo", "chrome"])
         halo.keyMap.buttons["home"] = "command+c"

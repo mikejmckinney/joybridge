@@ -31,6 +31,22 @@ final class LowBattery: NSObject, ObservableObject, UNUserNotificationCenterDele
         }
     }
 
+    /// Reads what System Settings says now, because the user can change it there.
+    func refresh() {
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            let status = settings.authorizationStatus
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                if self.isOn, status == .denied {
+                    self.set(false)
+                    self.isRefused = true
+                } else if status == .authorized {
+                    self.isRefused = false
+                }
+            }
+        }
+    }
+
     func check(_ side: Side, joyCon: UUID, _ battery: Battery) {
         guard isOn, let percent = watch.warning(for: joyCon, battery) else { return }
         Log.write("\(side): battery low, \(percent)%")

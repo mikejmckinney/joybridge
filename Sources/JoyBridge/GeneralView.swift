@@ -184,6 +184,10 @@ private struct LowBatteryToggle: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .onAppear(perform: lowBattery.refresh)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            lowBattery.refresh()
+        }
     }
 }
 

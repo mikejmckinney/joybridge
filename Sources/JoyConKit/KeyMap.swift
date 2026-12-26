@@ -160,6 +160,21 @@ public struct KeyMap: Codable, Equatable, Sendable {
         gyroButton.isEmpty ? [] : try knownButton(named: gyroButton)
     }
 
+    /// Throws for a button or key that doesn't exist, even one that does nothing
+    /// now because its stick moves the pointer.
+    func checkNames() throws {
+        for (button, keys) in buttons {
+            _ = try knownButton(named: button)
+            _ = try hostInputs(named: keys)
+        }
+        for stick in [leftStick, rightStick] {
+            for keys in [stick.up, stick.down, stick.left, stick.right].compactMap({ $0 }) {
+                _ = try hostInputs(named: keys)
+            }
+        }
+        _ = try gyroHold()
+    }
+
     public static func load(from data: Data) throws -> KeyMap {
         try decodeSettings(KeyMap.self, from: data).withinLimits()
     }
