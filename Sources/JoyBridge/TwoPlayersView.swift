@@ -24,6 +24,16 @@ struct TwoPlayersView: View {
                 Theme.line.frame(width: 1)
                 panel(.right)
             }
+            HStack {
+                Button(action: bridge.swapPlayers) {
+                    Label("Swap Players", systemImage: "arrow.left.arrow.right").capLabel()
+                }
+                .buttonStyle(KeyCap())
+                .help("Gives each player the other Joy-Con, with its lights and rumble. Games keep both players.")
+                Spacer()
+                RumbleStrength(bridge: bridge)
+            }
+            .padding(.horizontal, 28)
         }
         .padding(.vertical, 16)
     }
@@ -72,8 +82,7 @@ private struct PlayerPanel: View {
                 Spacer()
                 if case .connected(_, let battery, _) = bridge.links[side] {
                     BatteryLabel(battery: battery).font(.system(size: 13))
-                    Button { bridge.testRumble(on: [side]) } label: { Text("Test rumble").capLabel() }
-                        .buttonStyle(KeyCap())
+                    TestRumble(side: side, bridge: bridge)
                 } else {
                     Text("Hold SYNC until its lights run").font(.system(size: 13)).foregroundStyle(Theme.muted)
                 }

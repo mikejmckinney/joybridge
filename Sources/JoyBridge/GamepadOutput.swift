@@ -94,35 +94,52 @@ final class GamepadOutput: Output {
 
 /// Two gamepads, one for each Joy-Con held sideways, so two people can play.
 final class TwoPlayerOutput: Output {
-    private let left, right: GamepadOutput
+    /// Who holds what. The rumble that games send needs it too.
+    private final class Players {
+        var sides: [Side]
 
-    var map: GamepadMap {
-        didSet {
-            left.map = map
-            right.map = map
-        }
+        init(_ sides: [Side]) { self.sides = sides }
     }
 
-    /// The left one comes first, because games number players in that order.
-    init(map: GamepadMap, onRumble: @escaping (Side, Rumble, TimeInterval) -> Void) throws {
-        self.map = map
-        left = try GamepadOutput(name: "Left Joy-Con 2 (JoyBridge)", map: map, gyro: nil) { onRumble(.left, $0, $1) }
+    private let players: Players
+    /// Player 1's comes first, because games tend to number players in that order.
+    private let gamepads: [GamepadOutput]
+
+    var map: GamepadMap {
+        didSet { gamepads.forEach { $0.map = map } }
+    }
+
+    /// Player 1's Joy-Con first. The gamepads stay when this changes, so a game
+    /// keeps both players.
+    var sides: [Side] {
+        get { players.sides }
+        set { players.sides = newValue }
+    }
+
+    init(map: GamepadMap, sides: [Side], onRumble: @escaping (Side, Rumble, TimeInterval) -> Void) throws {
+        let players = Players(sides)
+        func gamepad(_ index: Int) throws -> GamepadOutput {
+            try GamepadOutput(name: "Joy-Con 2 Player \(index + 1) (JoyBridge)", map: map, gyro: nil) {
+                onRumble(players.sides[index], $0, $1)
+            }
+        }
+        let first = try gamepad(0)
         do {
-            right = try GamepadOutput(name: "Right Joy-Con 2 (JoyBridge)", map: map, gyro: nil) { onRumble(.right, $0, $1) }
+            gamepads = [first, try gamepad(1)]
         } catch {
-            left.stop()
+            first.stop()
             throw error
         }
+        self.players = players
+        self.map = map
     }
 
     func update(_ state: GamepadState) {
-        left.update(state.sideways(.left))
-        right.update(state.sideways(.right))
+        for (gamepad, side) in zip(gamepads, players.sides) { gamepad.update(state.sideways(side)) }
     }
 
     func stop() {
-        left.stop()
-        right.stop()
+        gamepads.forEach { $0.stop() }
     }
 }
 

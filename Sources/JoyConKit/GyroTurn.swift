@@ -2,24 +2,39 @@ import Foundation
 
 /// Follows how fast the right Joy-Con turns.
 struct GyroTurn {
+    /// Between these speeds, in degrees per second, more and more of a turn skips
+    /// the smoothing. A quick turn isn't a tremor, and lag would show the most
+    /// in one.
+    private static let smoothedBelow: Float = 30
+    private static let directFrom: Float = 60
+
     /// Which way is up for the Joy-Con, averaged over recent reports.
     private var up: SIMD3<Float>?
     private var last: JoyConInput?
     /// Degrees per second. Turning right and tilting up are positive.
     private(set) var speed = SIMD2<Float>.zero
+    /// The smoothed part of it. Quick turns stay out of here, or they would go
+    /// on after the hand has stopped.
+    private var smoothed = SIMD2<Float>.zero
 
     /// Returns whether this is a new report. The state also changes when only
     /// the left Joy-Con reports.
-    mutating func update(_ right: JoyConInput?) -> Bool {
+    /// - Parameter smoothing: as in the key map.
+    mutating func update(_ right: JoyConInput?, smoothing: Float) -> Bool {
         guard right != last else { return false }
         last = right
         guard let right else {
             up = nil
             speed = .zero
+            smoothed = .zero
             return false
         }
         up = up.map { $0 + (right.acceleration - $0) * 0.1 } ?? right.acceleration
-        speed = SIMD2(yaw(of: right.rotation), right.rotation.x)
+        let now = SIMD2(yaw(of: right.rotation), right.rotation.x)
+        let quickness = (length(now) - Self.smoothedBelow) / (Self.directFrom - Self.smoothedBelow)
+        let direct = now * max(0, min(1, quickness))
+        smoothed = (now - direct) * (1 - smoothing) + smoothed * smoothing
+        speed = direct + smoothed
         return true
     }
 
@@ -50,7 +65,8 @@ public struct GyroStick {
     private static let smallestDebt: Float = 0.05
 
     private let button: Buttons
-    private let sensitivity: Float
+    private let sensitivity: SIMD2<Float>
+    private let smoothing: Float
     private let start: Float
     private let fullTurn: Float
     private var turn = GyroTurn()
@@ -64,14 +80,15 @@ public struct GyroStick {
 
     public init(_ map: KeyMap) throws {
         button = try map.gyroHold()
-        sensitivity = map.gyroStickSpeed
+        sensitivity = SIMD2(1, map.invertGyro ? -1 : 1) * map.gyroStickSpeed
+        smoothing = map.gyroSmoothing
         start = min(max(map.gyroStickStart, 0), 0.9)
         fullTurn = max(map.gyroStickFullTurn, 1)
     }
 
     /// The right stick with the turn added while the gyro button is held.
     public mutating func rightStick(_ state: GamepadState, now: TimeInterval) -> SIMD2<Float> {
-        let isNewReport = turn.update(state.input(.right))
+        let isNewReport = turn.update(state.input(.right), smoothing: smoothing)
         let gap = min(now - (reportedAt ?? now), Self.longestGap)
         if isNewReport { reportedAt = now }
         // The gyro button can be on the left Joy-Con, and still held when the

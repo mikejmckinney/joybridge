@@ -15,7 +15,7 @@ public struct HostInputChange: Equatable, Sendable {
     public let isDown: Bool
 }
 
-/// What the buttons and sticks do, and how fast the pointer moves.
+/// What the buttons, sticks and sensors do, and how strongly the Joy-Cons shake.
 public struct KeyMap: Codable, Equatable, Sendable {
     public struct Stick: Codable, Equatable, Sendable {
         public var up, down, left, right: String?
@@ -47,10 +47,26 @@ public struct KeyMap: Codable, Equatable, Sendable {
     public var gyroStickFullTurn: Float
     /// Hold this button to aim with the gyro. Empty means always.
     public var gyroButton: String
+    /// How much of its last speed a slow turn keeps with each report. It steadies
+    /// a hand and makes aiming lag.
+    public var gyroSmoothing: Float = 0
+    /// Tilting up aims down.
+    public var invertGyro = false
+    /// Pushing a stick up moves the pointer down.
+    public var invertPointer = false
+    /// The page follows the stick, as it follows two fingers on a trackpad.
+    public var naturalScrolling = false
+    /// Tilts smaller than this count as none, for a stick that doesn't rest in
+    /// the middle.
+    public var leftDeadZone: Float = 0
+    public var rightDeadZone: Float = 0
+    /// A share of the strongest vibration that is safe for the motor.
+    public var rumbleStrength: Float = 1
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
         case buttons, leftStick, rightStick, mouseSpeed, scrollSpeed, sensorSpeed, gyroSpeed,
-             gyroStickSpeed, gyroStickStart, gyroStickFullTurn, gyroButton
+             gyroStickSpeed, gyroStickStart, gyroStickFullTurn, gyroButton, gyroSmoothing,
+             invertGyro, invertPointer, naturalScrolling, leftDeadZone, rightDeadZone, rumbleStrength
     }
 
     public static let standard = KeyMap(
@@ -112,6 +128,9 @@ public struct KeyMap: Codable, Equatable, Sendable {
     public static let gyroStickSpeeds: ClosedRange<Float> = 0.25...4
     public static let gyroStickStarts: ClosedRange<Float> = 0...0.6
     public static let gyroStickFullTurns: ClosedRange<Float> = 30...1000
+    public static let gyroSmoothings: ClosedRange<Float> = 0...0.9
+    public static let deadZones: ClosedRange<Float> = 0...0.5
+    public static let rumbleStrengths: ClosedRange<Float> = 0...1
 
     /// The same map with every number pulled into its range. Saved files and
     /// typed numbers go through this, so a typo can't break the pointer.
@@ -129,6 +148,10 @@ public struct KeyMap: Codable, Equatable, Sendable {
         limit(\.gyroStickSpeed, to: Self.gyroStickSpeeds)
         limit(\.gyroStickStart, to: Self.gyroStickStarts)
         limit(\.gyroStickFullTurn, to: Self.gyroStickFullTurns)
+        limit(\.gyroSmoothing, to: Self.gyroSmoothings)
+        limit(\.leftDeadZone, to: Self.deadZones)
+        limit(\.rightDeadZone, to: Self.deadZones)
+        limit(\.rumbleStrength, to: Self.rumbleStrengths)
         return map
     }
 
@@ -164,6 +187,14 @@ extension KeyMap {
         gyroStickFullTurn = try fields.decodeIfPresent(Float.self, forKey: .gyroStickFullTurn)
             ?? standard.gyroStickFullTurn
         gyroButton = try fields.decodeIfPresent(String.self, forKey: .gyroButton) ?? standard.gyroButton
+        gyroSmoothing = try fields.decodeIfPresent(Float.self, forKey: .gyroSmoothing) ?? standard.gyroSmoothing
+        invertGyro = try fields.decodeIfPresent(Bool.self, forKey: .invertGyro) ?? standard.invertGyro
+        invertPointer = try fields.decodeIfPresent(Bool.self, forKey: .invertPointer) ?? standard.invertPointer
+        naturalScrolling = try fields.decodeIfPresent(Bool.self, forKey: .naturalScrolling)
+            ?? standard.naturalScrolling
+        leftDeadZone = try fields.decodeIfPresent(Float.self, forKey: .leftDeadZone) ?? standard.leftDeadZone
+        rightDeadZone = try fields.decodeIfPresent(Float.self, forKey: .rightDeadZone) ?? standard.rightDeadZone
+        rumbleStrength = try fields.decodeIfPresent(Float.self, forKey: .rumbleStrength) ?? standard.rumbleStrength
     }
 }
 

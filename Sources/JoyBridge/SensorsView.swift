@@ -43,7 +43,11 @@ private struct SensorPanel: View {
                 Text(side.name).font(.system(size: 19, weight: .semibold))
                 Text(detail).font(.system(size: 13)).foregroundStyle(Theme.muted)
             }
-            StickDial(position: reading?.stick, color: Theme.accentText(side, bridge.colors))
+            StickDial(position: reading?.stick, deadZone: bridge.keyMap.deadZone(side), color: Theme.accentText(side, bridge.colors))
+            NumberRow(
+                title: "Dead zone", unit: "%", path: side == .left ? \.leftDeadZone : \.rightDeadZone,
+                range: KeyMap.deadZones, step: 1, scale: 100, bridge: bridge
+            )
             VStack(spacing: 0) {
                 row("Stick", reading.map { String(format: "%.2f across, %.2f up", $0.stick.x, $0.stick.y) })
                 Rule()
@@ -51,10 +55,7 @@ private struct SensorPanel: View {
                 Rule()
                 row("Mouse sensor", reading.map { _ in monitor.surfaces.contains(side) ? "On a surface" : "In the air" })
             }
-            Button { bridge.testRumble(on: [side]) } label: { Text("Test rumble").capLabel(width: 140) }
-                .buttonStyle(KeyCap())
-                .disabled(reading == nil)
-                .opacity(reading == nil ? 0.5 : 1)
+            TestRumble(side: side, bridge: bridge)
         }
         .padding(.horizontal, 60)
         .frame(maxWidth: .infinity)
@@ -81,8 +82,9 @@ private struct SensorPanel: View {
 
 private struct StickDial: View {
     let position: SIMD2<Float>?
+    let deadZone: Float
     let color: Color
-    private let radius: CGFloat = 112
+    private let radius: CGFloat = 96
 
     var body: some View {
         Canvas { context, size in
@@ -97,6 +99,11 @@ private struct StickDial: View {
             cross.addLine(to: CGPoint(x: center.x, y: center.y + radius))
             context.stroke(cross, with: .color(Theme.line), lineWidth: 1)
             context.stroke(circle(center, radius / 2), with: .color(Theme.line), lineWidth: 1)
+            if deadZone > 0 {
+                let zone = circle(center, radius * CGFloat(deadZone))
+                context.fill(zone, with: .color(Theme.mint.opacity(0.12)))
+                context.stroke(zone, with: .color(Theme.mint.opacity(0.7)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            }
             context.stroke(circle(center, radius), with: .color(Color(hex: 0x6D7D8D)), lineWidth: 1.5)
             guard let position else { return }
             let tip = CGPoint(

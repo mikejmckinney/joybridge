@@ -21,6 +21,8 @@ final class Bridge: ObservableObject {
     private let file: ProfileFile
     private var gate: InputGate
     private var state = GamepadState()
+    /// The state as the outputs get it.
+    private var cleanState: GamepadState { keyMap.withoutDeadZones(state) }
     private var held = HeldInput()
     private var history = History()
     /// While a key is recorded, what the Joy-Cons press would be taken for it.
@@ -74,7 +76,7 @@ final class Bridge: ObservableObject {
     private func pass(on state: GamepadState) {
         self.state = state
         monitor.show(state)
-        if !isPaused, !isRecording { output?.update(held.remove(from: state)) }
+        if !isPaused, !isRecording { output?.update(held.remove(from: cleanState)) }
     }
 
     var keyMap: KeyMap { profiles.active.keyMap }
@@ -96,7 +98,8 @@ final class Bridge: ObservableObject {
 
     /// Who holds a Joy-Con. One person holds both unless each is a gamepad.
     func player(of side: Side) -> Int {
-        outputKind == .twoGamepads && side == .right ? 2 : 1
+        guard outputKind == .twoGamepads else { return 1 }
+        return (profiles.active.players.firstIndex(of: side) ?? 0) + 1
     }
 
     /// The lights that are on, as `PlayerLights` gives them.
@@ -145,7 +148,7 @@ final class Bridge: ObservableObject {
             output?.update(GamepadState())
             central.play(.off, for: 0)
         } else {
-            held = HeldInput(state)
+            held = HeldInput(cleanState)
         }
         startOutput()
     }
@@ -154,9 +157,10 @@ final class Bridge: ObservableObject {
     func setRecording(_ isOn: Bool) {
         guard isOn != isRecording else { return }
         isRecording = isOn
-        if isOn { output?.update(GamepadState()) } else { held = HeldInput(state) }
+        if isOn { output?.update(GamepadState()) } else { held = HeldInput(cleanState) }
     }
 
+    func swapPlayers() { change("Swap players") { $0.active.isSwapped.toggle() } }
     func choose(_ kind: OutputKind) { change("Output") { $0.active.output = kind } }
     func setMouseMode(_ isOn: Bool) { change("Mouse mode") { $0.active.isMouseModeOn = isOn } }
     func setGyro(_ isOn: Bool) { change("Gyro aiming") { $0.active.isGyroOn = isOn } }
@@ -175,6 +179,7 @@ final class Bridge: ObservableObject {
             $0.active.keyMap = .standard
             $0.active.gamepad = .standard
             $0.active.twoGamepads = .sideways
+            $0.active.isSwapped = false
         }
     }
 
@@ -206,10 +211,11 @@ final class Bridge: ObservableObject {
 
     /// Every change of the profiles goes through here.
     private func use(_ list: ProfileList) {
-        let before = profiles.active.name
+        let old = profiles.active
         profiles = list
+        if !profiles.active.keepsRumble(of: old) { central.play(.off, for: 0) }
         // What a match measures belongs to the profile it started in.
-        if profiles.active.name != before, let gamepad = output as? GamepadOutput, gamepad.match != nil {
+        if profiles.active.name != old.name, let gamepad = output as? GamepadOutput, gamepad.match != nil {
             gamepad.match = nil
             follow(.stopped)
         }
@@ -261,6 +267,8 @@ final class Bridge: ObservableObject {
     private func follow(_ progress: GyroMatch.Progress) {
         switch progress {
         case .running: break
+        // At full strength whatever the setting, because these tell the player
+        // what to do next.
         case .step: central.play(.full, for: 0.12)
         case .stopped: Log.write("gyro: matching stopped")
         case .done(let start, let fullTurn):
@@ -274,7 +282,7 @@ final class Bridge: ObservableObject {
     }
 
     func testRumble(on sides: [Side] = Side.allCases) {
-        central.play(.full, for: 0.6, on: sides)
+        central.play(.full.scaled(by: keyMap.rumbleStrength), for: 0.6, on: sides)
     }
 
     func showLog() {
@@ -362,6 +370,7 @@ final class Bridge: ObservableObject {
         }
         if outputKind == .twoGamepads, let gamepads = output as? TwoPlayerOutput {
             gamepads.map = gamepadMap
+            gamepads.sides = profiles.active.players
             return
         }
         if !isPaused, outputKind == .keyboard, let keyboard = output as? KeyboardOutput,
@@ -373,20 +382,20 @@ final class Bridge: ObservableObject {
         // macOS refuses to create a gamepad until the user allows JoyBridge.
         // refresh() calls this again when they do.
         guard outputKind == .keyboard ? !isPaused : isAllowed else { return }
-        held = HeldInput(state)
+        held = HeldInput(cleanState)
         output = switch outputKind {
         case .keyboard:
             attempt { try KeyboardOutput(keyMap, mouseMode: isMouseModeOn, gyroAiming: isGyroOn) }
         case .gamepad:
             attempt { try GamepadOutput(map: gamepadMap, gyro: gyro) { [weak self] in self?.shake(Side.allCases, $0, for: $1) } }
         case .twoGamepads:
-            attempt { try TwoPlayerOutput(map: gamepadMap) { [weak self] in self?.shake([$0], $1, for: $2) } }
+            attempt { try TwoPlayerOutput(map: gamepadMap, sides: profiles.active.players) { [weak self] in self?.shake([$0], $1, for: $2) } }
         }
     }
 
     /// Rumble from a game.
     private func shake(_ sides: [Side], _ rumble: Rumble, for duration: TimeInterval) {
-        if !isPaused { central.play(rumble, for: duration, on: sides) }
+        if !isPaused { central.play(rumble.scaled(by: keyMap.rumbleStrength), for: duration, on: sides) }
     }
 
     /// Shows what went wrong in the menu instead of throwing it.

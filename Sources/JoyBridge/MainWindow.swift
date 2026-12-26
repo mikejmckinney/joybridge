@@ -18,6 +18,8 @@ struct MainWindow: View {
         }
     }
 
+    private static var window: NSWindow? { NSApp.windows.first { $0.identifier?.rawValue == id } }
+
     @ObservedObject var bridge: Bridge
     @State private var page = Page.controls
     @State private var showsSensors = false
@@ -42,7 +44,10 @@ struct MainWindow: View {
         .onAppear { bridge.monitor.isWatched = true }
         // macOS puts the cursor in the first number field, where keys sent by
         // the Joy-Cons would change it.
-        .task(id: page) { NSApp.keyWindow?.makeFirstResponder(nil) }
+        .task(id: [page.rawValue, "\(showsSensors)"]) { Self.window?.makeFirstResponder(nil) }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
+            if let window = note.object as? NSWindow, window == Self.window { window.makeFirstResponder(nil) }
+        }
         .onDisappear { bridge.monitor.isWatched = false }
     }
 
@@ -198,10 +203,14 @@ private struct Footer: View {
             }
             Spacer()
             if GamepadOutput.isEntitled {
-                Picker("Joy-Cons act as", selection: Binding(get: { bridge.outputKind }, set: bridge.choose)) {
-                    ForEach(OutputKind.allCases, id: \.self) { Text($0.label).tag($0) }
+                Text("Joy-Cons act as")
+                CapMenu(title: bridge.outputKind.label, width: 170) {
+                    Picker("Joy-Cons act as", selection: Binding(get: { bridge.outputKind }, set: bridge.choose)) {
+                        ForEach(OutputKind.allCases, id: \.self) { Text($0.label).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
                 }
-                .fixedSize()
             } else {
                 Text(bridge.outputKind.label)
             }

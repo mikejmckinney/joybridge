@@ -9,6 +9,10 @@ public struct Rumble: Equatable, Sendable {
     /// Both motors at full strength, for the Test Rumble command.
     public static let full = Rumble(low: 1, high: 1)
 
+    public func scaled(by strength: Float) -> Rumble {
+        Rumble(low: low * strength, high: high * strength)
+    }
+
     /// The frequency codes SDL settled on for Switch 2 controllers.
     private static let lowFrequency: UInt64 = 0x112
     private static let highFrequency: UInt64 = 0x187

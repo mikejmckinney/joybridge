@@ -48,7 +48,9 @@ struct JoyBridgeMenu: View {
         if bridge.outputKind == .keyboard {
             Toggle("Mouse Mode", isOn: Binding(get: { bridge.isMouseModeOn }, set: bridge.setMouseMode))
         }
-        if bridge.outputKind != .twoGamepads {
+        if bridge.outputKind == .twoGamepads {
+            Button("Swap Players", action: bridge.swapPlayers)
+        } else {
             Toggle("Gyro Aiming", isOn: Binding(get: { bridge.isGyroOn }, set: bridge.setGyro))
         }
         Toggle("Pause", isOn: Binding(get: { bridge.isPaused }, set: bridge.setPaused))

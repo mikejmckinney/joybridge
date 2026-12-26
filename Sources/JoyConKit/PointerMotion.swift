@@ -8,7 +8,8 @@ public struct PointerStep: Equatable, Sendable {
 
 /// Adds up the movement asked for by the sticks, the mouse sensors and the gyro.
 struct PointerMotion {
-    private static let stickDeadZone: Float = 0.12
+    /// The pointer would creep with less, even with a good stick.
+    private static let smallestDeadZone: Float = 0.12
     /// A Joy-Con reports about every 30 ms. Its sensor movement is handed out
     /// over that time, so the pointer glides instead of jumping.
     private static let sensorSpread: Float = 0.03
@@ -51,9 +52,9 @@ struct PointerMotion {
         for side in Side.allCases {
             let stick = state.stick(side)
             if surfaces.contains(side) {
-                scrollVelocity += curve(stick) * map.scrollSpeed
+                scrollVelocity += curve(stick, side: side) * map.scrollSpeed * (map.naturalScrolling ? -1 : 1)
             } else if map[stick: side].mouse == true {
-                stickVelocity += SIMD2(1, -1) * curve(stick) * map.mouseSpeed
+                stickVelocity += SIMD2(1, map.invertPointer ? 1 : -1) * curve(stick, side: side) * map.mouseSpeed
             }
             followSensor(state.input(side)?.mouse, side: side, isOnSurface: surfaces.contains(side))
         }
@@ -88,20 +89,23 @@ struct PointerMotion {
     }
 
     private mutating func followGyro(_ right: JoyConInput?, isAiming: Bool) {
-        if turn.update(right) { gyroTimeLeft = Self.gyroLifetime }
+        if turn.update(right, smoothing: map.gyroSmoothing) { gyroTimeLeft = Self.gyroLifetime }
         guard isAiming else {
             gyroVelocity = .zero
             return
         }
         let damping = min(1, length(turn.speed) / Self.gyroSteadyBelow)
-        gyroVelocity = SIMD2(1, -1) * turn.speed * damping * map.gyroSpeed
+        gyroVelocity = SIMD2(1, map.invertGyro ? 1 : -1) * turn.speed * damping * map.gyroSpeed
     }
 
     /// Squared, so small tilts aim precisely.
-    private func curve(_ stick: SIMD2<Float>) -> SIMD2<Float> {
-        let tilt = length(stick)
-        guard tilt > Self.stickDeadZone else { return .zero }
-        let amount = min(1, (tilt - Self.stickDeadZone) / (1 - Self.stickDeadZone))
+    /// - Parameter stick: without the dead zone the user chose.
+    private func curve(_ stick: SIMD2<Float>, side: Side) -> SIMD2<Float> {
+        let tilt = length(stick), taken = map.deadZone(side)
+        // What is left of the smallest one.
+        let zone = max(0, (Self.smallestDeadZone - taken) / (1 - taken))
+        guard tilt > zone else { return .zero }
+        let amount = min(1, (tilt - zone) / (1 - zone))
         return stick / tilt * amount * amount
     }
 

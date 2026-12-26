@@ -26,6 +26,9 @@ struct ControlsView: View {
                 if callout.isOnRail { railTab(callout) } else { label(callout) }
             }
             ForEach(Side.allCases, id: \.self) { status($0) }
+            RumbleStrength(bridge: bridge)
+                .frame(maxWidth: .infinity)
+                .offset(x: -12, y: Self.at(CGPoint(x: 0, y: 874)).y)
             ChangeButton(selected: $selected, editing: $editing, bridge: bridge, monitor: monitor)
                 .offset(x: 31, y: 16)
             if bridge.outputKind == .gamepad {
@@ -88,8 +91,7 @@ struct ControlsView: View {
             switch bridge.links[side] {
             case .connected(let id, let battery, _) where bridge.isApproved(id):
                 BatteryLabel(battery: battery)
-                Button { bridge.testRumble(on: [side]) } label: { Text("Test rumble").capLabel() }
-                    .buttonStyle(KeyCap())
+                TestRumble(side: side, bridge: bridge)
             case .connected: Text("Waiting for you to allow it").foregroundStyle(Theme.muted)
             case .connecting: Text("Connecting…").foregroundStyle(Theme.muted)
             default: Text("Hold SYNC until its lights run").foregroundStyle(Theme.muted)

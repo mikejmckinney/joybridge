@@ -36,6 +36,7 @@ struct PointerView: View {
                 title: "Pointer speed", unit: "pt/s", path: \.mouseSpeed, range: KeyMap.mouseSpeeds, step: 50,
                 bridge: bridge
             )
+            SwitchRow(title: "Invert up and down", path: \.invertPointer, bridge: bridge)
             Rule()
             Heading(title: "Mouse mode", isOn: Binding(get: { bridge.isMouseModeOn }, set: bridge.setMouseMode))
             Text("Lay a Joy-Con on its side on a table and slide it. Lift it to use its buttons as usual.")
@@ -50,6 +51,7 @@ struct PointerView: View {
                 title: "Scrolling speed", unit: "pt/s", path: \.scrollSpeed, range: KeyMap.scrollSpeeds, step: 50,
                 bridge: bridge
             )
+            SwitchRow(title: "Natural scrolling", path: \.naturalScrolling, bridge: bridge)
             VStack(spacing: 0) {
                 ForEach([
                     ("Left click", "L or R"), ("Right click", "ZL or ZR"), ("Middle click", "Stick press"),

@@ -36,17 +36,30 @@ struct GyroView: View {
     }
 
     @ViewBuilder private var settings: some View {
-        Picker("Hold to aim", selection: Binding(get: { bridge.keyMap.gyroButton }, set: { name in
-            var map = bridge.keyMap
-            map.gyroButton = name
-            bridge.use(map, change: "Hold to aim")
-        })) {
-            Text("Nothing, always aim").tag("")
-            ForEach(KeyMap.buttons(on: .left) + KeyMap.buttons(on: .right), id: \.self) { name in
-                Text(fullButtonLabel(name)).tag(name)
+        HStack {
+            Text("Hold to aim").font(.system(size: 14))
+            Spacer()
+            CapMenu(title: button.isEmpty ? "Nothing, always aim" : fullButtonLabel(button), width: 170) {
+                Picker("Hold to aim", selection: Binding(get: { button }, set: { name in
+                    var map = bridge.keyMap
+                    map.gyroButton = name
+                    bridge.use(map, change: "Hold to aim")
+                })) {
+                    Text("Nothing, always aim").tag("")
+                    ForEach(KeyMap.buttons(on: .left) + KeyMap.buttons(on: .right), id: \.self) { name in
+                        Text(fullButtonLabel(name)).tag(name)
+                    }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
             }
         }
-        .font(.system(size: 14))
+        NumberRow(
+            title: "Smoothing", unit: "%", path: \.gyroSmoothing, range: KeyMap.gyroSmoothings, step: 5, scale: 100,
+            bridge: bridge
+        )
+        .help("Steadies slow turns, and makes them lag a little. Quick turns stay direct.")
+        SwitchRow(title: "Invert up and down", path: \.invertGyro, bridge: bridge)
         Rule()
         if bridge.outputKind == .keyboard {
             Heading(title: "Pointer")
@@ -80,9 +93,10 @@ struct GyroView: View {
         }
     }
 
+    private var button: String { bridge.keyMap.gyroButton }
+
     private var hint: String {
-        let button = bridge.keyMap.gyroButton
-        return button.isEmpty ? "Turn the right Joy-Con." : "Hold \(fullButtonLabel(button)) and turn the right Joy-Con."
+        button.isEmpty ? "Turn the right Joy-Con." : "Hold \(fullButtonLabel(button)) and turn the right Joy-Con."
     }
 
     private func setUp() {
