@@ -23,6 +23,8 @@ final class Bridge: ObservableObject {
     private let file: ProfileFile
     private var gate: InputGate
     private var state = GamepadState()
+    /// The state as the outputs get it.
+    private var cleanState: GamepadState { keyMap.withoutDeadZones(state) }
     private var held = HeldInput()
     private var history = History()
     /// While a key is recorded, what the Joy-Cons press would be taken for it.
@@ -77,7 +79,7 @@ final class Bridge: ObservableObject {
     private func pass(on state: GamepadState) {
         self.state = state
         monitor.show(state)
-        if !isPaused, !isRecording { output?.update(keyMap.withoutDeadZones(held.remove(from: state))) }
+        if !isPaused, !isRecording { output?.update(held.remove(from: cleanState)) }
     }
 
     var keyMap: KeyMap { profiles.active.keyMap }
@@ -149,7 +151,7 @@ final class Bridge: ObservableObject {
             output?.update(GamepadState())
             central.play(.off, for: 0)
         } else {
-            held = HeldInput(state)
+            held = HeldInput(cleanState)
         }
         startOutput()
     }
@@ -158,7 +160,7 @@ final class Bridge: ObservableObject {
     func setRecording(_ isOn: Bool) {
         guard isOn != isRecording else { return }
         isRecording = isOn
-        if isOn { output?.update(GamepadState()) } else { held = HeldInput(state) }
+        if isOn { output?.update(GamepadState()) } else { held = HeldInput(cleanState) }
     }
 
     func swapPlayers() { change("Swap players") { $0.active.isSwapped.toggle() } }
@@ -218,10 +220,11 @@ final class Bridge: ObservableObject {
 
     /// Every change of the profiles goes through here.
     private func use(_ list: ProfileList) {
-        let before = profiles.active.name
+        let old = profiles.active
         profiles = list
+        if !profiles.active.keepsRumble(of: old) { central.play(.off, for: 0) }
         // What a match measures belongs to the profile it started in.
-        if profiles.active.name != before, let gamepad = output as? GamepadOutput, gamepad.match != nil {
+        if profiles.active.name != old.name, let gamepad = output as? GamepadOutput, gamepad.match != nil {
             gamepad.match = nil
             follow(.stopped)
         }
@@ -388,7 +391,7 @@ final class Bridge: ObservableObject {
         // macOS refuses to create a gamepad until the user allows JoyBridge.
         // refresh() calls this again when they do.
         guard outputKind == .keyboard ? !isPaused : isAllowed else { return }
-        held = HeldInput(state)
+        held = HeldInput(cleanState)
         output = switch outputKind {
         case .keyboard:
             attempt { try KeyboardOutput(keyMap, mouseMode: isMouseModeOn, gyroAiming: isGyroOn) }

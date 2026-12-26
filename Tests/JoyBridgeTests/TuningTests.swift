@@ -29,6 +29,16 @@ final class DeadZoneTests: XCTestCase {
         XCTAssertEqual(map.withoutDeadZones(state(right: SIMD2(0.1, 0))).rightStick, SIMD2(0.1, 0), "the other stick")
     }
 
+    /// A stick can rest further out than what counts as held after a pause.
+    func testAWornStickIsNotTakenForAHeldOne() {
+        var map = KeyMap.standard
+        map.leftDeadZone = 0.45
+        func clean(_ x: Float) -> GamepadState { map.withoutDeadZones(state(left: SIMD2(x, 0))) }
+        var held = HeldInput(clean(0.4))
+        XCTAssertEqual(held.remove(from: clean(0.4)).leftStick, .zero)
+        XCTAssertEqual(held.remove(from: clean(1)).leftStick, SIMD2(1, 0), "it works at once")
+    }
+
     /// The pointer has a small zone of its own. The two must not add up.
     func testASmallZoneChangesNothingForThePointer() throws {
         func distance(_ zone: Float) throws -> Float {
@@ -110,9 +120,19 @@ final class SmoothingTests: XCTestCase {
         XCTAssertEqual(speeds([0, 90], smoothing: 0.9).last!, 90, accuracy: 0.01)
     }
 
-    func testASlowTurnGoesAsFar() {
-        let turn = [Float](repeating: 15, count: 30) + [Float](repeating: 0, count: 60)
-        XCTAssertEqual(speeds(turn, smoothing: 0.8).reduce(0, +), 15 * 30, accuracy: 1)
+    /// The view must end up where the hand does, not beyond it.
+    func testEveryTurnGoesAsFarAsTheHand() {
+        for turn in [
+            [Float](repeating: 15, count: 30), [180], [180, 45, 20], [90, -90, 90], [10, 200, -40],
+        ] {
+            let speeds = speeds(turn + [Float](repeating: 0, count: 120), smoothing: 0.9)
+            XCTAssertEqual(speeds.reduce(0, +), turn.reduce(0, +), accuracy: 0.5, "\(turn)")
+        }
+    }
+
+    func testAQuickTurnStopsWithTheHand() {
+        XCTAssertEqual(speeds([180, 0], smoothing: 0.9).last!, 0, accuracy: 0.01)
+        XCTAssertEqual(speeds([180, -180], smoothing: 0.9).last!, -180, accuracy: 0.01)
     }
 }
 
@@ -125,6 +145,24 @@ final class RumbleStrengthTests: XCTestCase {
 }
 
 final class SwapPlayersTests: XCTestCase {
+    /// A long effect ends when it would go on in the wrong hand or too strongly.
+    func testAChangeStopsWhatShakes() {
+        let old = Profile(name: "One", output: .twoGamepads, isMouseModeOn: false, isGyroOn: false, keyMap: .standard)
+        var player = RumblePlayer()
+        for change: (inout Profile) -> Void in [{ $0.isSwapped = true }, { $0.keyMap.rumbleStrength = 0 }] {
+            player.play(.full, for: 60, now: 0)
+            XCTAssertNotNil(player.nextPacket(now: 1))
+            var new = old
+            change(&new)
+            if !new.keepsRumble(of: old) { player.play(.off, for: 0, now: 2) }
+            XCTAssertEqual(player.nextPacket(now: 2)?.dropFirst(2), Rumble.off.packet(counter: 0).dropFirst(2))
+            XCTAssertNil(player.nextPacket(now: 3))
+        }
+        var other = old
+        other.keyMap.mouseSpeed = 200
+        XCTAssertTrue(other.keepsRumble(of: old))
+    }
+
     func testIsPartOfTheProfile() throws {
         var profile = Profile(name: "One", output: .twoGamepads, isMouseModeOn: false, isGyroOn: false, keyMap: .standard)
         XCTAssertEqual(profile.players, [.left, .right])

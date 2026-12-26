@@ -25,6 +25,12 @@ public struct Profile: Codable, Equatable, Sendable {
     /// a program without one. No two profiles share an app.
     public internal(set) var apps: [String] = []
 
+    /// Whether what shakes right now is still in the right hand and as strong
+    /// as it should be after a change from `old`.
+    public func keepsRumble(of old: Profile) -> Bool {
+        players == old.players && keyMap.rumbleStrength == old.keyMap.rumbleStrength
+    }
+
     private enum CodingKeys: String, CodingKey {
         case name, output, keyMap, gamepad, twoGamepads, apps
         case isSwapped = "playersSwapped"
