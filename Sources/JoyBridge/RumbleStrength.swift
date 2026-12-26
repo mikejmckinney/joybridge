@@ -38,7 +38,7 @@ struct RumbleStrength: View {
                 .frame(width: 74)
             Text(strength == 0 ? "Off" : "\(Int((strength * 100).rounded()))%")
                 .monospacedDigit()
-                .frame(width: 36, alignment: .trailing)
+                .fixedSize()
         }
         .font(.system(size: 13))
         .frame(height: 30)
