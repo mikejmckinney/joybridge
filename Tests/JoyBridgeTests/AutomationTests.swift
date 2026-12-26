@@ -123,12 +123,8 @@ final class ProfileImportTests: XCTestCase {
 final class BatteryWatchTests: XCTestCase {
     private let joyCon = UUID()
 
-    /// - Parameter level: from the gauge, 0 to 9.
-    private func battery(_ level: UInt8, volts: Double = 3.2) -> Battery {
-        var battery = Battery()
-        battery.update(volts: volts)
-        battery.update(status: Data([0x2A, level << 2 | 1]))
-        return battery
+    private func battery(_ level: Int, _ source: Battery.Source = .gauge) -> Battery {
+        Battery(level: level, volts: 3.2, source: source)
     }
 
     func testTellsEachStepOnce() {
@@ -141,10 +137,8 @@ final class BatteryWatchTests: XCTestCase {
     }
 
     func testNeverTrustsAGuess() {
-        var watch = BatteryWatch(), guess = Battery()
-        guess.update(volts: 3.0)
-        XCTAssertEqual(guess.percent, 10)
-        XCTAssertNil(watch.warning(for: joyCon, guess))
-        XCTAssertNil(watch.warning(for: joyCon, battery(0, volts: 3.9)), "the gauge can't be right")
+        var watch = BatteryWatch()
+        XCTAssertNil(watch.warning(for: joyCon, battery(0, .guess)))
+        XCTAssertEqual(watch.warning(for: joyCon, battery(0, .scale)), 10)
     }
 }

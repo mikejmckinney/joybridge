@@ -77,9 +77,9 @@ struct GeneralView: View {
             }
     }
 
-    /// Whether a connected Joy-Con keeps its battery level to itself.
+    /// Whether a connected Joy-Con gave neither its battery level nor its scale.
     private var isGuessingBattery: Bool {
-        bridge.links.values.contains { if case .connected(_, let battery, _) = $0 { battery.isEstimate } else { false } }
+        bridge.links.values.contains { if case .connected(_, let battery, _) = $0 { battery?.source == .guess } else { false } }
     }
 
     private func state(of side: Side) -> String {
@@ -178,7 +178,7 @@ private struct LowBatteryToggle: View {
                 }
                 .font(.system(size: 13))
             } else if lowBattery.isOn, isGuessing {
-                Text("A connected Joy-Con hasn't sent its battery level yet. JoyBridge doesn't warn from a guess.")
+                Text("JoyBridge can only guess how full a connected Joy-Con is, and doesn't warn from a guess.")
                     .font(.system(size: 13))
                     .foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)

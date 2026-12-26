@@ -65,7 +65,7 @@ private struct SensorPanel: View {
         guard case .connected(_, let battery, let rate) = bridge.links[side] else {
             return "Not connected. Hold SYNC until its lights run."
         }
-        return (battery.summary.map { "Battery \($0) · " } ?? "") + "\(rate) updates/s"
+        return (battery.map { "Battery \($0.summary) · " } ?? "") + "\(rate) updates/s"
     }
 
     private func row(_ title: String, _ value: String?) -> some View {

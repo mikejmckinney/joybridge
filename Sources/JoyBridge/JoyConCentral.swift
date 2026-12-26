@@ -8,7 +8,7 @@ final class JoyConCentral: NSObject {
     enum LinkState: Equatable {
         case searching
         case connecting
-        case connected(id: UUID, battery: Battery, reportsPerSecond: Int)
+        case connected(id: UUID, battery: Battery?, reportsPerSecond: Int)
     }
 
     /// Whether a Joy-Con may control the Mac.
@@ -31,11 +31,13 @@ final class JoyConCentral: NSObject {
         let startedAt = ProcessInfo.processInfo.systemUptime
         var command: CBCharacteristic?
         var rumble: CBCharacteristic?
-        var battery = Battery()
-        /// Holds the battery level. Read now and then, because subscribing to
-        /// it would double what the Joy-Con sends.
+        var input: CBCharacteristic?
+        /// The report with the battery gauge while it is being asked for. A
+        /// Joy-Con sends either that or the input.
         var status: CBCharacteristic?
-        var statusReadAt: TimeInterval = 0
+        /// When the Joy-Con was last asked for one or the other. Counts from
+        /// the end of setup, before which it may send neither.
+        var askedAt: TimeInterval = 0
         var reports = 0
         var reportsPerSecond = 0
         var loggedRate = 0
@@ -47,7 +49,10 @@ final class JoyConCentral: NSObject {
     }
 
     private static let setupLimit: TimeInterval = 15
-    private static let batteryInterval: TimeInterval = 60
+    /// The gauge normally arrives 0.1 to 0.2 seconds after it is asked for.
+    private static let gaugeLimit: TimeInterval = 1
+    /// Without input for this long, it is asked for again.
+    private static let inputLimit: TimeInterval = 1.5
 
     private var manager: CBCentralManager!
     private var links: [Side: Link] = [:] {
@@ -55,6 +60,8 @@ final class JoyConCentral: NSObject {
     }
     private var activity: NSObjectProtocol?
     private var ignored: Set<UUID> = []
+    /// Joy-Cons that sent no input after they were asked for their gauge.
+    private var gaugeless: Set<UUID> = []
     private var lastRateUpdate = ProcessInfo.processInfo.systemUptime
 
     /// The address a Joy-Con paired with this Mac calls for. Read once
@@ -73,7 +80,7 @@ final class JoyConCentral: NSObject {
     func state(of side: Side) -> LinkState {
         guard let link = links[side] else { return .searching }
         guard link.session.isReady else { return .connecting }
-        return .connected(id: link.id, battery: link.battery, reportsPerSecond: link.reportsPerSecond)
+        return .connected(id: link.id, battery: link.session.battery, reportsPerSecond: link.reportsPerSecond)
     }
 
     /// Nil while that Joy-Con isn't connected, and if it doesn't say.
@@ -167,10 +174,15 @@ final class JoyConCentral: NSObject {
                 drop(link)
             } else if link.session.hasStalled {
                 Log.write("\(side): stopped sending input, reconnecting")
+                if !link.session.hasInput { gaugeless.insert(link.id) }
                 drop(link)
-            } else if link.session.isReady, now - link.statusReadAt >= Self.batteryInterval, let status = link.status {
-                link.statusReadAt = now
-                link.peripheral.readValue(for: status)
+            } else if link.session.isReady, link.status != nil, now - link.askedAt > Self.gaugeLimit {
+                Log.write("\(side): no battery gauge")
+                askForInput(link)
+            } else if link.session.isReady, !link.session.hasInput, now - link.askedAt > Self.inputLimit {
+                Log.write("\(side): no input yet, asking again")
+                link.input.map { link.peripheral.setNotifyValue(false, for: $0) }
+                askForInput(link)
             }
         }
         guard now - lastRateUpdate >= 1 else { return }
@@ -251,7 +263,8 @@ extension JoyConCentral: CBCentralManagerDelegate {
             guard let link, let command = link.command else { return }
             link.peripheral.writeValue(Data(bytes), for: command, type: .withoutResponse)
         }
-        link.session.onReady = { [weak self] in
+        link.session.onReady = { [weak self, weak link] in
+            link?.askedAt = ProcessInfo.processInfo.systemUptime
             Log.write("\(side): ready")
             self?.onReady(side, peripheral.identifier)
             self?.onChange()
@@ -312,10 +325,24 @@ extension JoyConCentral: CBPeripheralDelegate {
         }
         link.command = command
         link.rumble = found[CBUUID(string: GATT.rumble(link.session.side))]
+        link.input = input
         link.status = found[CBUUID(string: GATT.status(link.session.side))]
         if link.rumble == nil { Log.write("\(link.session.side): no vibration characteristic, rumble is off") }
-        peripheral.setNotifyValue(true, for: input)
         peripheral.setNotifyValue(true, for: response)
+        // The gauge first, while nobody is playing yet.
+        if let status = link.status, !gaugeless.contains(link.id) {
+            peripheral.setNotifyValue(true, for: status)
+        } else {
+            askForInput(link)
+        }
+    }
+
+    /// Ends the report with the gauge and starts the one with everything else.
+    private func askForInput(_ link: Link) {
+        if let status = link.status { link.peripheral.setNotifyValue(false, for: status) }
+        link.status = nil
+        link.askedAt = ProcessInfo.processInfo.systemUptime
+        link.input.map { link.peripheral.setNotifyValue(true, for: $0) }
     }
 
     func peripheral(
@@ -324,27 +351,24 @@ extension JoyConCentral: CBPeripheralDelegate {
         guard let link = link(for: peripheral) else { return }
         if let error {
             Log.write("\(link.session.side): notifications refused, \(error.localizedDescription)")
-            return drop(link)
+            guard characteristic.uuid == CBUUID(string: GATT.status(link.session.side)) else { return drop(link) }
+            // The gauge can be done without.
+            if link.status != nil { askForInput(link) }
         }
         if characteristic.uuid == CBUUID(string: GATT.response) { link.session.start() }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
         guard let link = link(for: peripheral) else { return }
-        if characteristic === link.status {
-            link.battery.update(status: characteristic.value ?? Data())
-            Log.write("""
-                \(link.session.side): battery level \(link.battery.level.map(String.init) ?? "unknown") of 9, \
-                \(link.battery.volts) V, \(error?.localizedDescription ?? "no error")
-                """)
+        guard let data = characteristic.value else { return }
+        if characteristic.uuid == CBUUID(string: GATT.status(link.session.side)) {
+            if link.status != nil, link.session.receiveStatus(data) { askForInput(link) }
             return
         }
-        guard let data = characteristic.value else { return }
         if characteristic.uuid == CBUUID(string: GATT.response) {
             link.session.receiveResponse(data)
         } else if let input = link.session.receiveInput(data) {
             link.reports += 1
-            link.battery.update(volts: input.batteryVolts)
             onInput(link.session.side, link.id, input)
         }
     }

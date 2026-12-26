@@ -19,12 +19,24 @@ final class SessionTests: XCTestCase {
             "0291010400080000 407e000040c01f00",
             "0291010400080000 407e000040300100",
             "0291010400080000 407e000000300100",
+            "0291010400080000 407e000040b01f00",
             "0c91010200040000 37000000",
             "0a91010800140000 01ffffffffffffffff350046 0000000000000000",
             "0c91010400040000 37000000",
             "0991010700080000 0100000000000000",
             "0a91010200040000 03000000",
         ].map(bytes))
+    }
+
+    func testInputWithoutAVoltageIsStillInput() {
+        let session = session()
+        let joyCon = FakeJoyCon(session)
+        session.start()
+        XCTAssertFalse(session.hasInput)
+        for _ in 0..<40 { XCTAssertNotNil(session.receiveInput(report(millivolts: 0))) }
+        XCTAssertTrue(session.hasInput)
+        XCTAssertNil(session.battery)
+        _ = joyCon
     }
 
     func testReadsTheColorsItWasMadeIn() throws {
@@ -122,8 +134,8 @@ final class SessionTests: XCTestCase {
         session.tick()
         XCTAssertEqual(joyCon.received.count, 1, "resent before the timeout")
 
-        for _ in 0..<21 { now += 1; session.tick() }
-        XCTAssertEqual(joyCon.received.count, 21, "three tries for each of seven commands")
+        for _ in 0..<24 { now += 1; session.tick() }
+        XCTAssertEqual(joyCon.received.count, 24, "three tries for each of eight commands")
         XCTAssertEqual(failures, 1)
         XCTAssertFalse(session.isReady)
     }

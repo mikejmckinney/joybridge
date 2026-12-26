@@ -121,7 +121,7 @@ final class Bridge: ObservableObject {
         case .connected(let id, _, _) where !isApproved(id):
             return "\(name): waiting for you to allow it"
         case .connected(_, let battery, let rate):
-            return "\(name): connected\(battery.summary.map { ", battery \($0)" } ?? ""), \(rate) updates/s"
+            return "\(name): connected\(battery.map { ", battery \($0.summary)" } ?? ""), \(rate) updates/s"
         }
     }
 
@@ -444,7 +444,7 @@ final class Bridge: ObservableObject {
             if let found = central.colors(of: side), found != colors[side] { colors[side] = found }
         }
         for (side, link) in newLinks {
-            if case .connected(let id, let battery, _) = link, isApproved(id) {
+            if case .connected(let id, let battery?, _) = link, isApproved(id) {
                 lowBattery.check(side, joyCon: id, battery)
             }
         }
