@@ -44,7 +44,7 @@ enum Theme {
     /// Far enough from the background to read, whatever the color is.
     static func accentText(_ side: Side, _ colors: [Side: JoyConColors]) -> Color {
         let accent = accent(side, colors)
-        return Color(light: accent.mix(with: .black, by: 0.5), dark: accent.mix(with: .white, by: 0.25))
+        return Color(light: accent.mix(with: .black, by: 0.4), dark: accent.mix(with: .white, by: 0.25))
     }
 }
 
