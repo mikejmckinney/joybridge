@@ -59,10 +59,14 @@ struct GeneralView: View {
             }
         }
         LowBatteryToggle(lowBattery: bridge.lowBattery, isGuessing: isGuessingBattery)
-        Button(action: bridge.rememberThisMac) { Text("Reconnect Without SYNC…").capLabel() }
-            .buttonStyle(KeyCap())
-            .disabled(!bridge.isConnected)
-            .opacity(bridge.isConnected ? 1 : 0.5)
+        IdleLimitPicker()
+        HStack(spacing: 10) {
+            Button(action: bridge.turnOff) { Text("Turn Off Now").capLabel() }
+            Button(action: bridge.rememberThisMac) { Text("Reconnect Without SYNC…").capLabel() }
+        }
+        .buttonStyle(KeyCap())
+        .disabled(!bridge.isConnected)
+        .opacity(bridge.isConnected ? 1 : 0.5)
         note("""
             Pairs the connected Joy-Cons with this Mac, so a button press reconnects them. It replaces their \
             pairing with your Switch 2 until you attach them to the console again.

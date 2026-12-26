@@ -123,6 +123,9 @@ public struct Command: Equatable, Sendable {
     /// Sample 3 is the double click the console plays when a Joy-Con connects.
     static let playConnectSample = Command(id: 0x0A, subcommand: 0x02, payload: [3, 0, 0, 0])
 
+    /// The Switch 2 sends this when it goes to sleep. There is no known reply.
+    static let turnOff = Command(id: 0x06, subcommand: 0x02, payload: [UInt8](repeating: 0, count: 12))
+
     static func exchangeAddresses(_ host: BluetoothAddress) -> Command {
         Command(id: 0x15, subcommand: 0x01, payload: [0, 2] + host.bytes + host.alternate.bytes)
     }

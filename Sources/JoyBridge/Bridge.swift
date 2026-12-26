@@ -22,6 +22,7 @@ final class Bridge: ObservableObject {
     private static let approvedKey = "approvedJoyCons"
     private let file: ProfileFile
     private var gate: InputGate
+    private var idle = IdleWatch()
     private var state = GamepadState()
     /// The state as the outputs get it.
     private var cleanState: GamepadState { keyMap.withoutDeadZones(state) }
@@ -55,16 +56,23 @@ final class Bridge: ObservableObject {
         central.onReady = { [weak self] side, joyCon in self?.askToApprove(joyCon, side: side) }
         central.onInput = { [weak self] side, joyCon, input in
             let now = ProcessInfo.processInfo.systemUptime
+            self?.idle.receive(input, from: side, now: now)
             guard let self, let state = self.gate.receive(input, from: joyCon, side: side, now: now) else { return }
             self.pass(on: state)
         }
         central.onDisconnect = { [weak self] side in
             guard let self else { return }
+            self.idle.forget(side)
             self.pass(on: self.gate.disconnect(side))
         }
         central.onTick = { [weak self] in
-            guard let self, let state = self.gate.releaseSilent(now: ProcessInfo.processInfo.systemUptime) else { return }
-            self.pass(on: state)
+            guard let self else { return }
+            let now = ProcessInfo.processInfo.systemUptime
+            if let state = self.gate.releaseSilent(now: now) { self.pass(on: state) }
+            if let limit = IdleLimit.chosen, self.idle.runsOut(after: limit, now: now) {
+                Log.write("not used for \(Int(limit / 60)) minutes")
+                self.turnOff()
+            }
         }
         central.onChange = { [weak self] in self?.refresh() }
         frontApp.watch { [weak self] in self?.switchProfile(for: $0) }
@@ -135,6 +143,8 @@ final class Bridge: ObservableObject {
     func isApproved(_ joyCon: UUID) -> Bool {
         gate.approved.contains(joyCon)
     }
+
+    func turnOff() { central.turnOff() }
 
     /// Every Joy-Con has to be allowed again after this.
     func forgetJoyCons() {
