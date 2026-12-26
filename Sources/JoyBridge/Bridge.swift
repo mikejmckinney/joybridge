@@ -177,8 +177,9 @@ final class Bridge: ObservableObject {
 
     /// Switching isn't a change to undo.
     func chooseProfile(_ name: String) {
-        profiles.choose(name)
-        apply()
+        var list = profiles
+        list.choose(name)
+        use(list)
     }
 
     /// Changes the profiles, saves them and applies the one in use.
@@ -188,20 +189,25 @@ final class Bridge: ObservableObject {
         edit(&changed)
         guard changed != profiles else { return }
         history.add(name, before: profiles, now: ProcessInfo.processInfo.systemUptime)
-        profiles = changed
-        apply()
+        use(changed)
     }
 
     /// What Undo would take back.
     var lastChange: String? { history.last }
 
     func undo() {
-        guard let before = history.undo() else { return }
-        profiles = before
-        apply()
+        if let before = history.undo() { use(before) }
     }
 
-    private func apply() {
+    /// Every change of the profiles goes through here.
+    private func use(_ list: ProfileList) {
+        let before = profiles.active.name
+        profiles = list
+        // What a match measures belongs to the profile it started in.
+        if profiles.active.name != before, let gamepad = output as? GamepadOutput, gamepad.match != nil {
+            gamepad.match = nil
+            follow(.stopped)
+        }
         fileProblem = nil
         do {
             try file.save(profiles)
@@ -252,9 +258,12 @@ final class Bridge: ObservableObject {
         case .running: break
         case .step: central.play(.full, for: 0.12)
         case .stopped: Log.write("gyro: matching stopped")
-        case .done(let map):
-            Log.write("gyro: matched, \(map.gyroSummary)")
+        case .done(let start, let fullTurn):
+            var map = keyMap
+            map.gyroStickStart = start
+            map.gyroStickFullTurn = fullTurn
             use(map, change: "Match gyro to game")
+            Log.write("gyro: matched, \(keyMap.gyroSummary)")
             central.play(.full, for: 0.8)
         }
     }

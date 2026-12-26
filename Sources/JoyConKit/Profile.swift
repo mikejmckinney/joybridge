@@ -132,9 +132,13 @@ public struct ProfileList: Codable, Equatable, Sendable {
         let base = trimmed.isEmpty ? instead : trimmed
         let taken = Set(names.map { $0.lowercased() })
         guard taken.contains(base.lowercased()) else { return base }
+        func numbered(_ number: Int) -> String {
+            let end = " \(number)"
+            return base.prefix(Self.longestName - end.count) + end
+        }
         var number = 2
-        while taken.contains("\(base) \(number)".lowercased()) { number += 1 }
-        return "\(base) \(number)"
+        while taken.contains(numbered(number).lowercased()) { number += 1 }
+        return numbered(number)
     }
 }
 

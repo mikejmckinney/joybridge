@@ -131,8 +131,13 @@ private struct ProfileMenu: View {
     @State private var name = ""
     @State private var isAskingToDelete = false
 
+    private var shortName: String {
+        let name = bridge.profiles.active.name
+        return name.count > 22 ? name.prefix(21) + "…" : name
+    }
+
     var body: some View {
-        CapMenu(title: "Profile: \(bridge.profiles.active.name)") {
+        CapMenu(title: "Profile: \(shortName)") {
             Picker("Profile", selection: Binding(
                 get: { bridge.profiles.active.name }, set: bridge.chooseProfile
             )) {
@@ -152,7 +157,7 @@ private struct ProfileMenu: View {
             Button("Delete…") { isAskingToDelete = true }
                 .disabled(bridge.profiles.names.count == 1)
         }
-        .frame(maxWidth: 230, alignment: .trailing)
+        .fixedSize()
         .help("A profile keeps its own output, buttons, speeds and gyro settings.")
         .alert(
             question == .rename ? "Rename the profile" : "New profile",

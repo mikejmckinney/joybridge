@@ -12,7 +12,8 @@ public struct GyroMatch {
         case running
         /// A press was taken.
         case step
-        case done(KeyMap)
+        /// The settings to use for this game, named as in the key map.
+        case done(gyroStickStart: Float, gyroStickFullTurn: Float)
         case stopped
     }
 
@@ -32,7 +33,6 @@ public struct GyroMatch {
     private static let turns = 3
     private static let longestSpin: TimeInterval = 60
 
-    private let map: KeyMap
     /// Still reaches the game, because many games turn at another speed while
     /// aiming.
     private let gyroButton: Buttons
@@ -40,7 +40,6 @@ public struct GyroMatch {
     private var isPressed = true
 
     public init(_ map: KeyMap) throws {
-        self.map = map
         gyroButton = try map.gyroHold()
     }
 
@@ -82,10 +81,10 @@ public struct GyroMatch {
             let passes = passes + [now]
             phase = .spinning(start: start, since: since, passes: passes)
             if passes.count > Self.turns {
-                var matched = map
-                matched.gyroStickStart = (start * 100).rounded() / 100
-                matched.gyroStickFullTurn = (360 * Float(Self.turns) / Float(now - passes[0])).rounded()
-                return .done(matched)
+                return .done(
+                    gyroStickStart: (start * 100).rounded() / 100,
+                    gyroStickFullTurn: (360 * Float(Self.turns) / Float(now - passes[0])).rounded()
+                )
             }
         }
         return .step
