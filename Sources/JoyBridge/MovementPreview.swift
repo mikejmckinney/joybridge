@@ -118,13 +118,27 @@ struct PreviewLayout<Preview: View, Settings: View>: View {
     }
 }
 
-extension Bridge {
-    /// One number of the key map, for a slider.
-    func number(_ path: WritableKeyPath<KeyMap, Float>) -> Binding<Float> {
-        Binding(get: { self.keyMap[keyPath: path] }, set: { value in
-            var map = self.keyMap
-            map[keyPath: path] = value
-            self.use(map)
-        })
+/// One number of the key map as a slider.
+struct NumberRow: View {
+    let title: String
+    let unit: String
+    let path: WritableKeyPath<KeyMap, Float>
+    let range: ClosedRange<Float>
+    let step: Float
+    /// How much of the unit shown one in the key map is.
+    var scale: Float = 1
+    @ObservedObject var bridge: Bridge
+
+    var body: some View {
+        SliderRow(
+            title: title, unit: unit,
+            value: Binding(get: { bridge.keyMap[keyPath: path] * scale }, set: { value in
+                var map = bridge.keyMap
+                map[keyPath: path] = value / scale
+                bridge.use(map, change: title, slider: path)
+            }),
+            range: range.lowerBound * scale...range.upperBound * scale, step: step,
+            standard: KeyMap.standard[keyPath: path] * scale
+        )
     }
 }

@@ -112,8 +112,25 @@ permission to registered Macs. A copy you build yourself doesn't update itself.
 | Left stick press | Shift | Right stick press | C |
 | Plus | Escape | Minus | Tab |
 
-Click a button under **Controls** to change any of these. Changes apply at once.
 Home, Capture, C, SL and SR do nothing until you give them a key.
+
+## Change a button
+
+Click it under **Controls**. To find it by pressing it, pause first (a gamepad
+doesn't need that), press it on the Joy-Con and click **Change…** at the top left.
+
+<img src="docs/editor.png" width="560" alt="The editor of one button: Record Key, four keys to hold with it, and every key it can press.">
+
+- **Record Key** takes the next key or combination you type, such as ⌘C. macOS
+  keeps some for itself, such as ⌘Tab. For those, turn on the ⌘ in the editor and
+  choose Tab.
+- As a gamepad, a button can be any button of an Xbox controller. Two gamepads
+  have their own set.
+- If another button already does the same, JoyBridge asks whether to swap them or
+  keep both.
+- **Reset** in the editor brings back the default of that button, and the arrow
+  beside a speed does the same for the speed. **⌘Z** takes back the last change,
+  including a deleted profile.
 
 Some games read the keyboard hardware directly and won't see these presses.
 
@@ -158,7 +175,7 @@ fine-tuning, change **Game view speed**.
 
 Choose **Two Gamepads** in the menu, and each Joy-Con becomes a
 gamepad of its own. Hold it sideways with SL and SR on top. This needs the
-[gamepad output](#gamepad-output).
+[gamepad output](#gamepad-output). The buttons start out like this:
 
 | Xbox button | Left Joy-Con | Right Joy-Con |
 |---|---|---|
@@ -195,8 +212,8 @@ from a Switch 2 in the same room.
 ## Gamepad output
 
 This makes the Joy-Cons one Xbox Series controller that games can find, with
-rumble. Buttons are matched by position, so B on the Joy-Con is A on the Xbox
-layout. The buttons and rumble worked in Palworld on play.xbox.com in a browser.
+rumble. Buttons start out matched by position, so B on the Joy-Con is A on the Xbox
+layout, and you can [change them](#change-a-button). The buttons and rumble worked in Palworld on play.xbox.com in a browser.
 Apple [says](https://developer.apple.com/forums/thread/812774) its Game
 Controller framework has checks that skip virtual devices, so some Mac games may
 not see it.

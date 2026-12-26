@@ -15,6 +15,7 @@ final class KeyboardOutput: Output {
     /// How long the timer outlives the last movement. A mouse moves in short
     /// bursts, and picking up the pointer's position again each time loses some.
     private static let idleLimit = 0.25
+    private static let modifierDelay = 0.1
 
     private let source = CGEventSource(stateID: .hidSystemState)
     private var mapper: InputMapper
@@ -27,6 +28,9 @@ final class KeyboardOutput: Output {
     /// late, so reading it back between events would lose some of them.
     private var pointer = CGPoint.zero
     private var heldMouseButtons: [MouseButton] = []
+    private var heldModifiers: Set<UInt16> = []
+    /// When each modifier was last let go, by key code.
+    private var modifiersReleasedAt: [UInt16: TimeInterval] = [:]
 
     init(_ map: KeyMap, mouseMode: Bool = false, gyroAiming: Bool = false) throws {
         mapper = try InputMapper(map, mouseMode: mouseMode, gyroAiming: gyroAiming)
@@ -50,7 +54,17 @@ final class KeyboardOutput: Output {
     private func post(_ change: HostInputChange) {
         switch change.input {
         case .key(let code):
-            CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: change.isDown)?.post(tap: .cghidEventTap)
+            let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: change.isDown)
+            if change.input.isModifier {
+                if change.isDown {
+                    heldModifiers.insert(code)
+                } else {
+                    heldModifiers.remove(code)
+                    modifiersReleasedAt[code] = ProcessInfo.processInfo.systemUptime
+                }
+            }
+            setModifiers(of: event)
+            event?.post(tap: .cghidEventTap)
         case .mouse(let button):
             heldMouseButtons.removeAll { $0 == button }
             if change.isDown { heldMouseButtons.append(button) }
@@ -63,6 +77,17 @@ final class KeyboardOutput: Output {
             }
             postMouse(change.isDown ? button.downEvent : button.upEvent, button: button, at: location)
         }
+    }
+
+    /// macOS gives a new event the modifiers it knows of, and it learns about
+    /// posted ones a moment later. This corrects the ones JoyBridge changed and
+    /// leaves those held on a keyboard.
+    private func setModifiers(of event: CGEvent?) {
+        let now = ProcessInfo.processInfo.systemUptime
+        for (code, time) in modifiersReleasedAt where now - time < Self.modifierDelay {
+            event?.flags.subtract(CGEventFlags(modifier: code))
+        }
+        for code in heldModifiers { event?.flags.formUnion(CGEventFlags(modifier: code)) }
     }
 
     private func startPointerTimer() {
@@ -121,6 +146,7 @@ final class KeyboardOutput: Output {
 
     private func postMouse(_ type: CGEventType, button: MouseButton, at point: CGPoint, delta: CGVector = .zero) {
         let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: button.cgButton)
+        setModifiers(of: event)
         event?.setIntegerValueField(.mouseEventDeltaX, value: Int64(delta.dx))
         event?.setIntegerValueField(.mouseEventDeltaY, value: Int64(delta.dy))
         if type != .mouseMoved {
@@ -133,6 +159,19 @@ final class KeyboardOutput: Output {
         var count: UInt32 = 0
         CGGetDisplaysWithPoint(point, 0, nil, &count)
         return count > 0
+    }
+}
+
+private extension CGEventFlags {
+    /// - Parameter modifier: a key code from Carbon's `HIToolbox/Events.h`.
+    init(modifier: UInt16) {
+        self = switch modifier {
+        case 54, 55: .maskCommand
+        case 56, 60: .maskShift
+        case 58, 61: .maskAlternate
+        case 59, 62: .maskControl
+        default: []
+        }
     }
 }
 

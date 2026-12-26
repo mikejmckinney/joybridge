@@ -94,11 +94,23 @@ struct SliderRow: View {
     @Binding var value: Float
     let range: ClosedRange<Float>
     let step: Float
+    let standard: Float
 
     var body: some View {
         VStack(spacing: 5) {
             HStack(spacing: 4) {
                 Text(title)
+                if abs(value - standard) > step / 100 {
+                    Button { value = standard } label: {
+                        Image(systemName: "arrow.counterclockwise").font(.system(size: 11, weight: .semibold))
+                            .frame(width: 20, height: 17)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Theme.muted)
+                    .help("Back to \(standard.formatted(.number.precision(.fractionLength(0...2)))) \(unit)")
+                    .accessibilityLabel("Reset \(title)")
+                }
                 Spacer()
                 TextField(title, value: $value, format: .number.precision(.fractionLength(0...2)))
                     .textFieldStyle(.plain)

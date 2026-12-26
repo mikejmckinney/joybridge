@@ -132,7 +132,7 @@ struct GeneralView: View {
                 .confirmationDialog(
                     "Restore the defaults of “\(bridge.profiles.active.name)”?", isPresented: $isAskingToReset
                 ) {
-                    Button("Restore Defaults", role: .destructive) { bridge.use(.standard) }
+                    Button("Restore Defaults", role: .destructive) { bridge.restoreDefaults() }
                 } message: {
                     Text("Its buttons, speeds and gyro settings go back to how they started. Other profiles stay.")
                 }

@@ -38,18 +38,52 @@ func fullButtonLabel(_ name: String) -> String {
     }
 }
 
-/// What a button does, as written on a key.
+/// For something that does nothing.
 let noAction = "None"
 
-func actionLabel(_ name: String?) -> String {
-    let labels = [
-        "leftmouse": "Left click", "rightmouse": "Right click", "middlemouse": "Middle click",
-        "up": "↑", "down": "↓", "left": "←", "right": "→",
-        "rightcommand": "Right ⌘", "rightshift": "Right shift",
-        "rightoption": "Right ⌥", "rightcontrol": "Right ⌃",
-    ]
-    guard let name else { return noAction }
-    return labels[name] ?? name.prefix(1).uppercased() + name.dropFirst()
+/// What a button does, as written on a key.
+func actionLabel(_ keys: String?) -> String {
+    guard let keys, let key = KeyMap.parts(of: keys).last else { return noAction }
+    let held = KeyMap.parts(of: keys).dropLast()
+    guard !held.isEmpty else { return keyLabel(key) }
+    return held.map(modifierSymbol).joined() + (KeyMap.modifiers.contains(key) ? modifierSymbol(key) : keyLabel(key))
+}
+
+private func keyLabel(_ name: String) -> String {
+    switch name {
+    case "leftmouse": MouseButton.left.label
+    case "rightmouse": MouseButton.right.label
+    case "middlemouse": MouseButton.middle.label
+    case "up": "↑"
+    case "down": "↓"
+    case "left": "←"
+    case "right": "→"
+    case "pageup": "Page up"
+    case "pagedown": "Page down"
+    case "forwarddelete": "Fwd delete"
+    case "rightshift": "Right shift"
+    case "rightcommand", "rightoption", "rightcontrol": "Right \(modifierSymbol(name))"
+    default: name.prefix(1).uppercased() + name.dropFirst()
+    }
+}
+
+func modifierSymbol(_ name: String) -> String {
+    switch name {
+    case "control", "rightcontrol": "⌃"
+    case "option", "rightoption": "⌥"
+    case "shift", "rightshift": "⇧"
+    case "command", "rightcommand": "⌘"
+    default: keyLabel(name) + " "
+    }
+}
+
+extension KeyMap.Slot {
+    var label: String {
+        switch self {
+        case .button(let name): fullButtonLabel(name)
+        case .stick(let side, let direction): "\(side == .left ? "Left" : "Right") stick \(direction)"
+        }
+    }
 }
 
 /// What a stick does, short enough for a label.

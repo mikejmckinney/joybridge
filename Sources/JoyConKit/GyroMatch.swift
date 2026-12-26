@@ -44,12 +44,12 @@ public struct GyroMatch {
     }
 
     /// - Returns: what the game should see, and how far the measurement is.
-    public mutating func update(_ state: GamepadState, now: TimeInterval) -> (report: Data, progress: Progress) {
+    public mutating func update(_ state: GamepadState, now: TimeInterval) -> (seen: GamepadState, rightStick: SIMD2<Float>?, progress: Progress) {
         let press = state.buttons.contains(.a) && !isPressed
         isPressed = state.buttons.contains(.a)
         // Without the right Joy-Con nobody could stop the view from spinning.
         guard state.input(.right) != nil, !state.buttons.contains(.b) else {
-            return (XboxReport.encode(GamepadState()), .stopped)
+            return (GamepadState(), nil, .stopped)
         }
         let progress = advance(press: press, now: now)
 
@@ -57,11 +57,11 @@ public struct GyroMatch {
         switch phase {
         case .waiting:
             // The player can still walk and look around.
-            return (XboxReport.encode(state.keeping(Buttons(rawValue: ~0).subtracting(.a))), progress)
+            return (state.releasing(.a, sticks: []), nil, progress)
         case .creeping(let since): tilt = Float(now - since) * Self.tiltPerSecond
         case .spinning: tilt = 1
         }
-        return (XboxReport.encode(state.keeping(gyroButton), rightStick: SIMD2(tilt, 0)), progress)
+        return (state.keeping(gyroButton), SIMD2(tilt, 0), progress)
     }
 
     private mutating func advance(press: Bool, now: TimeInterval) -> Progress {

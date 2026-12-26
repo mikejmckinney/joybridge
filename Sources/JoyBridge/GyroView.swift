@@ -39,7 +39,7 @@ struct GyroView: View {
         Picker("Hold to aim", selection: Binding(get: { bridge.keyMap.gyroButton }, set: { name in
             var map = bridge.keyMap
             map.gyroButton = name
-            bridge.use(map)
+            bridge.use(map, change: "Hold to aim")
         })) {
             Text("Nothing, always aim").tag("")
             ForEach(KeyMap.buttons(on: .left) + KeyMap.buttons(on: .right), id: \.self) { name in
@@ -50,23 +50,23 @@ struct GyroView: View {
         Rule()
         if bridge.outputKind == .keyboard {
             Heading(title: "Pointer")
-            SliderRow(
-                title: "Pointer speed", unit: "pt per degree", value: bridge.number(\.gyroSpeed),
-                range: KeyMap.gyroSpeeds, step: 1
+            NumberRow(
+                title: "Pointer speed", unit: "pt per degree", path: \.gyroSpeed, range: KeyMap.gyroSpeeds, step: 1,
+                bridge: bridge
             )
         } else {
             Heading(title: "Gamepad")
-            SliderRow(
-                title: "Game view speed", unit: "×", value: bridge.number(\.gyroStickSpeed),
-                range: KeyMap.gyroStickSpeeds, step: 0.05
+            NumberRow(
+                title: "Game view speed", unit: "×", path: \.gyroStickSpeed, range: KeyMap.gyroStickSpeeds, step: 0.05,
+                bridge: bridge
             )
-            SliderRow(
-                title: "Smallest tilt the game notices", unit: "%", value: percent(\.gyroStickStart),
-                range: KeyMap.gyroStickStarts.lowerBound * 100...KeyMap.gyroStickStarts.upperBound * 100, step: 1
+            NumberRow(
+                title: "Smallest tilt the game notices", unit: "%", path: \.gyroStickStart, range: KeyMap.gyroStickStarts, step: 1, scale: 100,
+                bridge: bridge
             )
-            SliderRow(
-                title: "Game's top turning speed", unit: "°/s", value: bridge.number(\.gyroStickFullTurn),
-                range: KeyMap.gyroStickFullTurns, step: 1
+            NumberRow(
+                title: "Game's top turning speed", unit: "°/s", path: \.gyroStickFullTurn, range: KeyMap.gyroStickFullTurns, step: 1,
+                bridge: bridge
             )
             Button(action: bridge.matchGyro) { Text("Match Gyro to Game…").capLabel() }
                 .buttonStyle(KeyCap())
@@ -83,11 +83,6 @@ struct GyroView: View {
     private var hint: String {
         let button = bridge.keyMap.gyroButton
         return button.isEmpty ? "Turn the right Joy-Con." : "Hold \(fullButtonLabel(button)) and turn the right Joy-Con."
-    }
-
-    private func percent(_ path: WritableKeyPath<KeyMap, Float>) -> Binding<Float> {
-        let share = bridge.number(path)
-        return Binding(get: { share.wrappedValue * 100 }, set: { share.wrappedValue = $0 / 100 })
     }
 
     private func setUp() {
