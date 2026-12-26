@@ -204,6 +204,8 @@ private extension View {
             BindingEditor(
                 name: callout.name, side: callout.side, isStickMove: callout.isStickMove, bridge: bridge, monitor: monitor
             ) { editing.wrappedValue = nil }
+            // It doesn't get this from the window.
+            .preferredColorScheme(.dark)
         }
     }
 }

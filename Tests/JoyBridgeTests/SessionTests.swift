@@ -122,8 +122,8 @@ final class SessionTests: XCTestCase {
         session.tick()
         XCTAssertEqual(joyCon.received.count, 1, "resent before the timeout")
 
-        for _ in 0..<18 { now += 1; session.tick() }
-        XCTAssertEqual(joyCon.received.count, 18, "three tries for each of six commands")
+        for _ in 0..<21 { now += 1; session.tick() }
+        XCTAssertEqual(joyCon.received.count, 21, "three tries for each of seven commands")
         XCTAssertEqual(failures, 1)
         XCTAssertFalse(session.isReady)
     }
