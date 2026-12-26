@@ -38,6 +38,8 @@ final class JoyConCentral: NSObject {
         /// When the Joy-Con was last asked for one or the other. Counts from
         /// the end of setup, before which it may send neither.
         var askedAt: TimeInterval = 0
+        /// When it was told to turn off.
+        var offAt: TimeInterval?
         var reports = 0
         var reportsPerSecond = 0
         var loggedRate = 0
@@ -53,6 +55,9 @@ final class JoyConCentral: NSObject {
     private static let gaugeLimit: TimeInterval = 1
     /// Without input for this long, it is asked for again.
     private static let inputLimit: TimeInterval = 1.5
+    /// A Joy-Con still connected this long after it was told to turn off is
+    /// disconnected instead.
+    private static let offLimit: TimeInterval = 2
 
     private var manager: CBCentralManager!
     private var links: [Side: Link] = [:] {
@@ -62,6 +67,7 @@ final class JoyConCentral: NSObject {
     private var ignored: Set<UUID> = []
     /// Joy-Cons that sent no input after they were asked for their gauge.
     private var gaugeless: Set<UUID> = []
+    private var turnedOff = TurnedOff()
     private var lastRateUpdate = ProcessInfo.processInfo.systemUptime
 
     /// The address a Joy-Con paired with this Mac calls for. Read once
@@ -110,6 +116,15 @@ final class JoyConCentral: NSObject {
 
     func disconnectAll() {
         links.values.forEach(drop)
+    }
+
+    /// Turns off the connected Joy-Cons that may control the Mac.
+    func turnOff() {
+        for link in links.values where link.session.isReady && isApproved(link.id) && link.offAt == nil {
+            Log.write("\(link.session.side): turning off")
+            link.offAt = ProcessInfo.processInfo.systemUptime
+            link.session.turnOff()
+        }
     }
 
     /// Stores this Mac in the connected Joy-Cons among `joyCons`. Calls back
@@ -169,7 +184,11 @@ final class JoyConCentral: NSObject {
         let now = ProcessInfo.processInfo.systemUptime
         for (side, link) in links {
             link.session.tick()
-            if !link.session.isReady, now - link.startedAt > Self.setupLimit {
+            if let offAt = link.offAt {
+                guard now - offAt > Self.offLimit else { continue }
+                Log.write("\(side): didn't turn off, disconnecting")
+                drop(link)
+            } else if !link.session.isReady, now - link.startedAt > Self.setupLimit {
                 Log.write("\(side): setup took over \(Int(Self.setupLimit)) s, retrying")
                 drop(link)
             } else if link.session.hasStalled {
@@ -220,6 +239,7 @@ final class JoyConCentral: NSObject {
         let side = link.session.side
         guard links[side] === link else { return }
         links[side] = nil
+        if link.offAt != nil { turnedOff.add(link.id, now: ProcessInfo.processInfo.systemUptime) }
         // First, so held keys are released whatever cancelling leads to.
         onDisconnect(side)
         link.session.cancel()
@@ -253,7 +273,11 @@ extension JoyConCentral: CBCentralManagerDelegate {
               let advertisement = Advertisement(manufacturerData: data),
               links[advertisement.side] == nil,
               !ignored.contains(peripheral.identifier),
-              advertisement.isMeant(for: macAddress)
+              advertisement.isMeant(for: macAddress),
+              turnedOff.shouldAnswer(
+                  peripheral.identifier, isInSync: advertisement.bondedHost == nil,
+                  now: ProcessInfo.processInfo.systemUptime
+              )
         else { return }
 
         let side = advertisement.side

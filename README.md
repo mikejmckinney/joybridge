@@ -15,7 +15,8 @@ Apple can present them as a gamepad (see [Gamepad output](#gamepad-output)).
 Pro. They worked as a mouse, as a gamepad with rumble, as two gamepads, and aimed
 by gyro. The player lights, the Joy-Cons' own colors, Pause, Swap Players, the
 battery level and reconnecting without SYNC work too. Matching the gyro to a game
-hasn't been tried on real ones, and no battery has run low enough for a warning.
+and turning off when not used haven't been tried on real ones, and no battery has
+run low enough for a warning.
 The tests replay a recorded session between a right Joy-Con 2 and a Switch 2, and
 press real keys on macOS.
 
@@ -75,7 +76,7 @@ A profile keeps its own output, buttons, speeds, Mouse Mode and Gyro Aiming. Mak
 one per game with **Profile > New Profile…** in the window. It starts as a copy
 of the one in use. Switch in the window or the menu.
 
-<img src="docs/general.webp" width="660" alt="The General page: both Joy-Cons, low battery notifications and permissions on the left, and Start at login, Appearance and the profile with Add App, Export, Import and Restore Defaults on the right.">
+<img src="docs/general.webp" width="660" alt="The General page: both Joy-Cons, low battery notifications, Turn off when not used and permissions on the left, and Start at login, Appearance and the profile with Add App, Export, Import and Restore Defaults on the right.">
 
 **General** has the rest for the profile in use:
 
@@ -99,6 +100,19 @@ player 1, two for player 2. A pair that acts as one controller is player 1. With
 two gamepads, the left Joy-Con is player 1 and the right one player 2. A game can
 number them another way: Chrome once listed the right one first. **Swap Players**
 fixes that.
+
+## Turning off
+
+Joy-Cons that nobody uses for 15 minutes turn off, to save their batteries.
+**Turn off when not used** under **General** changes the time or stops that.
+Buttons, sticks, aiming by gyro and moving a Joy-Con as a mouse count as use.
+Turning one in the air without aiming doesn't. The two count together, so using one keeps the other on. **Turn Off
+Now** does it at once.
+
+Press a button to get them back if they are paired with this Mac (see **Reconnect
+Without SYNC…**). Otherwise hold SYNC. If pressing a button does nothing, wait
+five seconds and try again: a Joy-Con may call the Mac by itself right after it
+is turned off, and JoyBridge doesn't answer until that stops.
 
 ## Start at login
 

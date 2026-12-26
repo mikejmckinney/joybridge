@@ -107,6 +107,11 @@ public final class JoyConSession {
         ], completion: completion)
     }
 
+    /// The Joy-Con ends the connection itself, so this waits for no reply.
+    public func turnOff() {
+        onSend(Command.turnOff.bytes)
+    }
+
     public func receiveResponse(_ data: Data) {
         guard let response = Response(data), let request = current, response.answers(request.command) else {
             onLog("unexpected reply \(hex(data.prefix(8)))")
