@@ -25,14 +25,18 @@ struct MainWindow: View {
     @State private var showsSensors = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            TopBar(bridge: bridge, page: $page)
-            Rule()
-            content.frame(maxWidth: .infinity, maxHeight: .infinity)
-            Rule()
-            Footer(bridge: bridge, monitor: bridge.monitor)
+        // Its size comes from the window alone. Otherwise a page that grows or
+        // shrinks moves the bottom bar.
+        GeometryReader { space in
+            VStack(spacing: 0) {
+                TopBar(bridge: bridge, page: $page)
+                Rule()
+                content.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
+                Rule()
+                Footer(bridge: bridge, monitor: bridge.monitor)
+            }
+            .frame(width: space.size.width, height: space.size.height)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.background)
         .foregroundStyle(Theme.text)
         .tint(Theme.mint)
