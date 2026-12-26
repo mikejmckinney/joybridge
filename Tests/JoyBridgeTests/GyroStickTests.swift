@@ -194,10 +194,9 @@ final class GyroMatchTests: XCTestCase {
                 }
                 return false
             }
-            guard case .done(let map) = progress else { return XCTFail("\(progress)") }
-            XCTAssertEqual(map.gyroStickStart, game.deadZone, accuracy: 0.03)
-            XCTAssertEqual(map.gyroStickFullTurn, game.fullTurn, accuracy: game.fullTurn * 0.03)
-            XCTAssertEqual(map.gyroSpeed, KeyMap.standard.gyroSpeed, "other settings stay")
+            guard case .done(let start, let fullTurn) = progress else { return XCTFail("\(progress)") }
+            XCTAssertEqual(start, game.deadZone, accuracy: 0.03)
+            XCTAssertEqual(fullTurn, game.fullTurn, accuracy: game.fullTurn * 0.03)
         }
     }
 

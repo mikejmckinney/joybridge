@@ -1,0 +1,213 @@
+import JoyConKit
+import SwiftUI
+
+/// The one window: what the Joy-Cons are doing, and every setting.
+struct MainWindow: View {
+    static let id = "main"
+
+    enum Page: String, CaseIterable {
+        case controls = "Controls", gyro = "Gyro", pointer = "Pointer", general = "General"
+
+        var symbol: String {
+            switch self {
+            case .controls: "gamecontroller"
+            case .gyro: "scope"
+            case .pointer: "cursorarrow"
+            case .general: "gearshape"
+            }
+        }
+    }
+
+    @ObservedObject var bridge: Bridge
+    @State private var page = Page.controls
+    @State private var showsSensors = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            TopBar(bridge: bridge, page: $page)
+            Rule()
+            content.frame(maxWidth: .infinity, maxHeight: .infinity)
+            Rule()
+            Footer(bridge: bridge, monitor: bridge.monitor)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.background)
+        .foregroundStyle(Theme.text)
+        .tint(Theme.mint)
+        // The top bar takes the place of the title bar, whose 32 points macOS
+        // adds to this height.
+        .ignoresSafeArea()
+        .frame(width: 1100, height: 708)
+        .preferredColorScheme(.dark)
+        .onAppear { bridge.monitor.isWatched = true }
+        // macOS puts the cursor in the first number field, where keys sent by
+        // the Joy-Cons would change it.
+        .task(id: page) { NSApp.keyWindow?.makeFirstResponder(nil) }
+        .onDisappear { bridge.monitor.isWatched = false }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch page {
+        case .controls:
+            ZStack(alignment: .topTrailing) {
+                if showsSensors {
+                    SensorsView(bridge: bridge, monitor: bridge.monitor)
+                } else if bridge.outputKind == .twoGamepads {
+                    TwoPlayersView(bridge: bridge, monitor: bridge.monitor)
+                } else {
+                    ControlsView(bridge: bridge, monitor: bridge.monitor)
+                }
+                Button { showsSensors.toggle() } label: {
+                    Text(showsSensors ? "Back to Controls" : "Sensors").capLabel()
+                }
+                .buttonStyle(KeyCap())
+                .padding(.top, 16)
+                .padding(.trailing, 29)
+            }
+        case .gyro: GyroView(bridge: bridge, motion: bridge.monitor.motion)
+        case .pointer: PointerView(bridge: bridge, monitor: bridge.monitor)
+        case .general: GeneralView(bridge: bridge)
+        }
+    }
+}
+
+private struct TopBar: View {
+    @ObservedObject var bridge: Bridge
+    @Binding var page: MainWindow.Page
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text("JoyBridge").font(.system(size: 16, weight: .bold)).padding(.trailing, 18)
+            ForEach(MainWindow.Page.allCases, id: \.self) { item in
+                Button { page = item } label: {
+                    Label(item.rawValue, systemImage: item.symbol)
+                        .font(.system(size: 14, weight: page == item ? .semibold : .regular))
+                        .padding(.horizontal, 12)
+                        .frame(height: 30)
+                        .background(page == item ? Color(hex: 0x414B58) : .clear, in: .rect(cornerRadius: 7))
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(page == item ? .isSelected : [])
+            }
+            Spacer()
+            ProfileMenu(bridge: bridge)
+            HStack(spacing: 10) {
+                if bridge.isPaused {
+                    Label("Output paused", systemImage: "pause.fill").foregroundStyle(Theme.warning)
+                }
+                Button { bridge.setPaused(!bridge.isPaused) } label: {
+                    Text(bridge.isPaused ? "Resume" : "Pause").capLabel(width: 84)
+                }
+                .buttonStyle(KeyCap())
+                .help("While paused, the Joy-Cons do nothing on this Mac and still show here.")
+            }
+            .font(.system(size: 13))
+            .padding(.leading, 12)
+        }
+        // Clear of the window's own three buttons.
+        .padding(.leading, 88)
+        .padding(.trailing, 16)
+        .frame(height: 40)
+        .background(Theme.bar)
+    }
+}
+
+private struct ProfileMenu: View {
+    private enum Question { case new, rename }
+
+    @ObservedObject var bridge: Bridge
+    @State private var question: Question?
+    @State private var name = ""
+    @State private var isAskingToDelete = false
+
+    var body: some View {
+        CapMenu(title: "Profile: \(bridge.profiles.active.name)") {
+            Picker("Profile", selection: Binding(
+                get: { bridge.profiles.active.name }, set: { name in bridge.change { $0.choose(name) } }
+            )) {
+                ForEach(bridge.profiles.names, id: \.self) { Text($0).tag($0) }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+            Divider()
+            Button("New Profile…") {
+                name = ""
+                question = .new
+            }
+            Button("Rename…") {
+                name = bridge.profiles.active.name
+                question = .rename
+            }
+            Button("Delete…") { isAskingToDelete = true }
+                .disabled(bridge.profiles.names.count == 1)
+        }
+        .frame(maxWidth: 230, alignment: .trailing)
+        .help("A profile keeps its own output, buttons, speeds and gyro settings.")
+        .alert(
+            question == .rename ? "Rename the profile" : "New profile",
+            isPresented: Binding(get: { question != nil }, set: { if !$0 { question = nil } }), presenting: question
+        ) { asked in
+            TextField("Name", text: $name)
+            Button(asked == .rename ? "Rename" : "Create") {
+                bridge.change { asked == .rename ? $0.renameActive(to: name) : $0.addCopy(named: name) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { asked in
+            if asked == .new { Text("It starts as a copy of “\(bridge.profiles.active.name)”. A game's name works well.") }
+        }
+        .confirmationDialog("Delete “\(bridge.profiles.active.name)”?", isPresented: $isAskingToDelete) {
+            Button("Delete", role: .destructive) { bridge.change { $0.removeActive() } }
+        } message: {
+            Text("Its button, speed and gyro settings are lost.")
+        }
+    }
+}
+
+/// Says what is happening right now, and picks the output.
+private struct Footer: View {
+    @ObservedObject var bridge: Bridge
+    @ObservedObject var monitor: InputMonitor
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Circle().fill(bridge.problem == nil ? Theme.mint : Theme.warning).frame(width: 9, height: 9)
+            Text(message).lineLimit(1).truncationMode(.tail)
+            if bridge.needsAccessibility {
+                Button(action: SettingsPage.accessibility.open) { Text("Open Accessibility Settings…").capLabel() }
+                    .buttonStyle(KeyCap())
+            }
+            Spacer()
+            if GamepadOutput.isEntitled {
+                Picker("Joy-Cons act as", selection: Binding(get: { bridge.outputKind }, set: bridge.choose)) {
+                    ForEach(OutputKind.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+                .fixedSize()
+            } else {
+                Text(bridge.outputKind.label)
+            }
+        }
+        .font(.system(size: 14))
+        .padding(.horizontal, 26)
+        .frame(height: 48)
+        .background(Theme.bar)
+    }
+
+    private var message: String {
+        if let problem = bridge.problem { return problem }
+        // In the order of the drawing, so the text doesn't jump around.
+        let held = (KeyMap.buttons(on: .left) + KeyMap.buttons(on: .right)).filter(monitor.pressed.contains)
+        guard !held.isEmpty else {
+            let count = bridge.links.values.filter { if case .connected = $0 { true } else { false } }.count
+            return ["No Joy-Con connected", "One Joy-Con connected", "Both Joy-Cons connected"][min(count, 2)]
+        }
+        let actions = held.map { name in
+            bridge.actionLabel(
+                for: name, isOnSurface: monitor.surfaces.contains(KeyMap.buttons(on: .left).contains(name) ? .left : .right)
+            )
+        }.filter { $0 != noAction }
+        return held.map(fullButtonLabel).joined(separator: " + ") + "  →  "
+            + (actions.isEmpty ? "Nothing" : actions.joined(separator: " + "))
+            + (bridge.isPaused && !actions.isEmpty ? "  ·  Not sent while paused" : "")
+    }
+}

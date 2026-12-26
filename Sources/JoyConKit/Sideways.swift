@@ -15,7 +15,7 @@ extension GamepadState {
     }
 
     /// Which button of a whole gamepad each one stands for.
-    private static let sidewaysButtons: [Buttons: Buttons] = [
+    static let sidewaysButtons: [Buttons: Buttons] = [
         .left: .b, .down: .a, .up: .y, .right: .x,
         .leftSL: .l, .leftSR: .r, .l: .zl, .zl: .zr,
         .leftStick: .leftStick, .minus: .plus, .capture: .minus,

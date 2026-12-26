@@ -1,42 +1,46 @@
 import AppKit
 import JoyConKit
 
-/// Connects the Joy-Cons to the chosen output and publishes what the menu shows.
+/// Connects the Joy-Cons to the chosen output and publishes what the menu and
+/// the window show.
 final class Bridge: ObservableObject {
-    enum OutputKind {
-        case keyboard, gamepad
-        /// Each Joy-Con is a gamepad of its own.
-        case twoGamepads
-    }
-
     @Published private(set) var links: [Side: JoyConCentral.LinkState] = [:]
     @Published private(set) var problem: String?
-    @Published private(set) var outputKind: OutputKind = GamepadOutput.isEntitled ? .gamepad : .keyboard
     @Published private(set) var isPaused = false
-    @Published private(set) var isMouseModeOn = UserDefaults.standard.bool(forKey: Bridge.mouseModeKey)
-    @Published private(set) var isGyroOn = UserDefaults.standard.bool(forKey: Bridge.gyroKey)
-    @Published private(set) var keyMap = KeyMap.standard
+    @Published private(set) var profiles: ProfileList
+    /// The colors of the Joy-Cons, kept after they disconnect.
+    @Published private(set) var colors: [Side: JoyConColors] = [:]
     /// Whether the user lets JoyBridge control the Mac. Nothing works without it.
     @Published private(set) var isAllowed = Accessibility.isAllowed(askingUser: false)
 
+    let version: String
     let updater = Updater.make()
     let monitor = InputMonitor()
     private let central = JoyConCentral()
     private static let approvedKey = "approvedJoyCons"
-    private static let mouseModeKey = "mouseMode"
-    private static let gyroKey = "gyroAiming"
-    private let keyMapURL = URL.applicationSupportDirectory.appending(path: "JoyBridge/keymap.json")
+    private let file: ProfileFile
     private var gate: InputGate
+    private var state = GamepadState()
+    private var held = HeldInput()
     /// Joy-Cons with a question on screen, so a shaky connection asks once.
     private var asking: Set<UUID> = []
     private var output: Output?
     private var outputProblem: String?
-    private var keyMapProblem: String?
+    private var fileProblem: String?
     private var hasAskedToBeAllowed = false
 
-    init() {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] ?? "development build"
-        Log.write("JoyBridge \(version), \(ProcessInfo.processInfo.operatingSystemVersionString)")
+    init(file: ProfileFile = .standard) {
+        self.file = file
+        // JoyBridge 0.1.6 and older kept these two outside the key map.
+        let stored = file.load(fallback: Profile(
+            name: "Default", output: GamepadOutput.isEntitled ? .gamepad : .keyboard,
+            isMouseModeOn: UserDefaults.standard.bool(forKey: "mouseMode"),
+            isGyroOn: UserDefaults.standard.bool(forKey: "gyroAiming"), keyMap: .standard
+        ))
+        profiles = stored.list
+        fileProblem = stored.problem
+        version = "JoyBridge \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] ?? "development build")"
+        Log.write("\(version), \(ProcessInfo.processInfo.operatingSystemVersionString)")
         let approved = UserDefaults.standard.stringArray(forKey: Self.approvedKey) ?? []
         gate = InputGate(approved: Set(approved.compactMap(UUID.init)))
         logPermission()
@@ -56,7 +60,6 @@ final class Bridge: ObservableObject {
             self.pass(on: state)
         }
         central.onChange = { [weak self] in self?.refresh() }
-        loadKeyMap()
         startOutput()
         central.start()
         // Without this, quitting mid-press would leave a key held down.
@@ -66,8 +69,25 @@ final class Bridge: ObservableObject {
     }
 
     private func pass(on state: GamepadState) {
-        output?.update(state)
+        self.state = state
         monitor.show(state)
+        if !isPaused { output?.update(held.remove(from: state)) }
+    }
+
+    var keyMap: KeyMap { profiles.active.keyMap }
+    var isMouseModeOn: Bool { profiles.active.isMouseModeOn }
+    var isGyroOn: Bool { profiles.active.isGyroOn }
+    /// Only a build that may create gamepads can use them.
+    var outputKind: OutputKind { GamepadOutput.isEntitled ? profiles.active.output : .keyboard }
+
+    /// Who holds a Joy-Con. One person holds both unless each is a gamepad.
+    func player(of side: Side) -> Int {
+        outputKind == .twoGamepads && side == .right ? 2 : 1
+    }
+
+    /// The lights that are on, as `PlayerLights` gives them.
+    func lights(of side: Side) -> UInt8 {
+        PlayerLights.pattern(player: player(of: side), side: side, isSideways: outputKind == .twoGamepads)
     }
 
     /// One line on how a Joy-Con is doing.
@@ -81,7 +101,7 @@ final class Bridge: ObservableObject {
         case .connected(let id, _, _) where !isApproved(id):
             return "\(name): waiting for you to allow it"
         case .connected(_, let battery, let rate):
-            return "\(name): connected\(battery.map { ", battery \($0)" } ?? ""), \(rate) updates/s"
+            return "\(name): connected\(battery.summary.map { ", battery \($0)" } ?? ""), \(rate) updates/s"
         }
     }
 
@@ -103,61 +123,53 @@ final class Bridge: ObservableObject {
         central.disconnectAll()
     }
 
-    func choose(_ kind: OutputKind) {
-        outputKind = kind
-        startOutput()
-    }
-
+    /// A paused gamepad stays connected and rests, because a game would take
+    /// a new one for the old one being unplugged.
     func setPaused(_ paused: Bool) {
         isPaused = paused
-        startOutput()
-    }
-
-    func setMouseMode(_ isOn: Bool) {
-        isMouseModeOn = isOn
-        UserDefaults.standard.set(isOn, forKey: Self.mouseModeKey)
-        startOutput()
-    }
-
-    func setGyro(_ isOn: Bool) {
-        isGyroOn = isOn
-        UserDefaults.standard.set(isOn, forKey: Self.gyroKey)
-        startOutput()
-    }
-
-    /// Saves a key map and starts using it.
-    func use(_ newMap: KeyMap) {
-        let map = newMap.withinLimits()
-        keyMap = map
-        keyMapProblem = nil
-        do {
-            let folder = keyMapURL.deletingLastPathComponent()
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try map.json().write(to: keyMapURL)
-        } catch {
-            Log.write("key map: \(error.localizedDescription)")
-            keyMapProblem = "The settings weren't saved. \(error.localizedDescription)"
+        if paused {
+            output?.update(GamepadState())
+            central.play(.off, for: 0)
+        } else {
+            held = HeldInput(state)
         }
         startOutput()
     }
 
-    private func loadKeyMap() {
-        guard FileManager.default.fileExists(atPath: keyMapURL.path) else { return }
-        do {
-            keyMap = try KeyMap.load(from: Data(contentsOf: keyMapURL))
-        } catch {
-            Log.write("key map: \(error.localizedDescription)")
-            // The next change in the settings window writes over the file.
-            let backup = keyMapURL.appendingPathExtension("bak")
-            try? FileManager.default.removeItem(at: backup)
-            let isKept = (try? FileManager.default.copyItem(at: keyMapURL, to: backup)) != nil
-            keyMapProblem = "\(error.localizedDescription) Using the defaults."
-                + (isKept ? " Your file is kept as keymap.json.bak." : "")
+    func choose(_ kind: OutputKind) { change { $0.active.output = kind } }
+    func setMouseMode(_ isOn: Bool) { change { $0.active.isMouseModeOn = isOn } }
+    func setGyro(_ isOn: Bool) { change { $0.active.isGyroOn = isOn } }
+    func use(_ map: KeyMap) { change { $0.active.keyMap = map.withinLimits() } }
+
+    /// Changes the profiles, saves them and applies the one in use.
+    func change(_ edit: (inout ProfileList) -> Void) {
+        let before = profiles.active.name
+        edit(&profiles)
+        // What a match measures belongs to the profile it started in.
+        if profiles.active.name != before, let gamepad = output as? GamepadOutput, gamepad.match != nil {
+            gamepad.match = nil
+            follow(.stopped)
         }
+        fileProblem = nil
+        do {
+            try file.save(profiles)
+        } catch {
+            Log.write("profiles: \(error.localizedDescription)")
+            fileProblem = "The settings weren't saved. \(error.localizedDescription)"
+        }
+        startOutput()
     }
 
-    /// Whether there is a gyro to match and a gamepad to match it with.
-    var canMatchGyro: Bool { isConnected && isGyroOn && output is GamepadOutput }
+    /// Why the gyro can't be matched to a game right now, or nil when it can.
+    var matchObstacle: String? {
+        if outputKind != .gamepad { return "Matching works with one gamepad as the output." }
+        if !isGyroOn { return "Turn on gyro aiming to match a game." }
+        guard case .connected(let id, _, _) = links[.right], isApproved(id) else {
+            return "Connect the right Joy-Con to match a game."
+        }
+        if isPaused { return "Resume to match a game." }
+        return output == nil ? "JoyBridge can't create a gamepad yet." : nil
+    }
 
     func matchGyro() {
         let map = keyMap
@@ -188,9 +200,12 @@ final class Bridge: ObservableObject {
         case .running: break
         case .step: central.play(.full, for: 0.12)
         case .stopped: Log.write("gyro: matching stopped")
-        case .done(let map):
-            Log.write("gyro: matched, \(map.gyroSummary)")
+        case .done(let start, let fullTurn):
+            var map = keyMap
+            map.gyroStickStart = start
+            map.gyroStickFullTurn = fullTurn
             use(map)
+            Log.write("gyro: matched, \(keyMap.gyroSummary)")
             central.play(.full, for: 0.8)
         }
     }
@@ -272,32 +287,39 @@ final class Bridge: ObservableObject {
 
     private func startOutput() {
         outputProblem = nil
+        central.lights = Dictionary(uniqueKeysWithValues: Side.allCases.map { ($0, lights(of: $0)) })
         defer { refresh() }
         // A mistake in the key map leaves the gamepad working without the gyro.
         let gyro = outputKind == .gamepad && isGyroOn ? attempt { try GyroStick(keyMap) } : nil
         // Games would take a new gamepad for the old one being unplugged.
-        if !isPaused, outputKind == .gamepad, let gamepad = output as? GamepadOutput {
+        if outputKind == .gamepad, let gamepad = output as? GamepadOutput {
             gamepad.gyro = gyro
             return
         }
-        if !isPaused, outputKind == .twoGamepads, output is TwoPlayerOutput { return }
+        if outputKind == .twoGamepads, output is TwoPlayerOutput { return }
+        if !isPaused, outputKind == .keyboard, let keyboard = output as? KeyboardOutput,
+           (try? keyboard.use(keyMap, mouseMode: isMouseModeOn, gyroAiming: isGyroOn)) != nil { return }
         output?.stop()
         output = nil
         // A game can't end its own rumble once its gamepad is gone.
         central.play(.off, for: 0)
         // macOS refuses to create a gamepad until the user allows JoyBridge.
         // refresh() calls this again when they do.
-        guard !isPaused, isAllowed || outputKind == .keyboard else { return }
+        guard outputKind == .keyboard ? !isPaused : isAllowed else { return }
+        held = HeldInput(state)
         output = switch outputKind {
         case .keyboard:
             attempt { try KeyboardOutput(keyMap, mouseMode: isMouseModeOn, gyroAiming: isGyroOn) }
         case .gamepad:
-            attempt { try GamepadOutput(gyro: gyro) { [central] in central.play($0, for: $1) } }
+            attempt { try GamepadOutput(gyro: gyro) { [weak self] in self?.shake(Side.allCases, $0, for: $1) } }
         case .twoGamepads:
-            attempt { try TwoPlayerOutput { [central] side, rumble, duration in
-                central.play(rumble, for: duration, on: [side])
-            } }
+            attempt { try TwoPlayerOutput { [weak self] in self?.shake([$0], $1, for: $2) } }
         }
+    }
+
+    /// Rumble from a game.
+    private func shake(_ sides: [Side], _ rumble: Rumble, for duration: TimeInterval) {
+        if !isPaused { central.play(rumble, for: duration, on: sides) }
     }
 
     /// Shows what went wrong in the menu instead of throwing it.
@@ -319,9 +341,12 @@ final class Bridge: ObservableObject {
             if isAllowed, output == nil { return startOutput() }
         }
         let newLinks = Dictionary(uniqueKeysWithValues: Side.allCases.map { ($0, central.state(of: $0)) })
-        let newProblem = central.problem ?? keyMapProblem ?? permissionProblem ?? outputProblem
+        let newProblem = central.problem ?? fileProblem ?? permissionProblem ?? outputProblem
         // Publishing an unchanged value would redraw an open menu every second.
         if newLinks != links { links = newLinks }
+        for side in Side.allCases {
+            if let found = central.colors(of: side), found != colors[side] { colors[side] = found }
+        }
         updater?.isIdle = newLinks.values.allSatisfy { $0 == .searching }
         if newProblem != problem { problem = newProblem }
         // Asked once a Joy-Con is there, so it doesn't cover the Bluetooth prompt.
@@ -334,6 +359,9 @@ final class Bridge: ObservableObject {
     private func logPermission() {
         Log.write("control of this Mac: \(isAllowed ? "allowed" : "not allowed")")
     }
+
+    /// Whether the problem shown is the missing permission, which has a button.
+    var needsAccessibility: Bool { problem != nil && problem == permissionProblem }
 
     private var permissionProblem: String? {
         isAllowed ? nil : "Allow JoyBridge in System Settings > Privacy & Security > Accessibility."

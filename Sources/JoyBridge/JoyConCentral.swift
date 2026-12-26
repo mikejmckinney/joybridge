@@ -8,7 +8,7 @@ final class JoyConCentral: NSObject {
     enum LinkState: Equatable {
         case searching
         case connecting
-        case connected(id: UUID, battery: String?, reportsPerSecond: Int)
+        case connected(id: UUID, battery: Battery, reportsPerSecond: Int)
     }
 
     /// Whether a Joy-Con may control the Mac.
@@ -19,6 +19,10 @@ final class JoyConCentral: NSObject {
     var onTick: () -> Void = {}
     var onDisconnect: (Side) -> Void = { _ in }
     var onChange: () -> Void = {}
+    /// The player lights of each Joy-Con. Kept for the ones that connect later.
+    var lights: [Side: UInt8] = [:] {
+        didSet { links.values.forEach(setLights) }
+    }
 
     private final class Link {
         let peripheral: CBPeripheral
@@ -69,7 +73,16 @@ final class JoyConCentral: NSObject {
     func state(of side: Side) -> LinkState {
         guard let link = links[side] else { return .searching }
         guard link.session.isReady else { return .connecting }
-        return .connected(id: link.id, battery: link.battery.summary, reportsPerSecond: link.reportsPerSecond)
+        return .connected(id: link.id, battery: link.battery, reportsPerSecond: link.reportsPerSecond)
+    }
+
+    /// Nil while that Joy-Con isn't connected, and if it doesn't say.
+    func colors(of side: Side) -> JoyConColors? {
+        links[side]?.session.colors
+    }
+
+    private func setLights(_ link: Link) {
+        if let pattern = lights[link.session.side] { link.session.lights = pattern }
     }
 
     /// Why Bluetooth can't be used, or nil when it can.
@@ -246,6 +259,7 @@ extension JoyConCentral: CBCentralManagerDelegate {
         link.session.onFailure = { [weak self, weak link] in
             if let link { self?.drop(link) }
         }
+        setLights(link)
         links[side] = link
         scan()
         peripheral.delegate = self

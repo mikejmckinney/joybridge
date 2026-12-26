@@ -14,6 +14,7 @@ enum SettingsPage: String {
     /// The apps that may control the Mac. System Settings has another page
     /// called Accessibility, which is easy to end up on instead.
     case accessibility = "com.apple.preference.security?Privacy_Accessibility"
+    case bluetooth = "com.apple.preference.security?Privacy_Bluetooth"
     /// macOS hides this page until a gamepad has been connected once.
     case gameControllers = "com.apple.Game-Controller-Settings.extension"
 

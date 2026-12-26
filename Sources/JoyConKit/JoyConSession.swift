@@ -6,6 +6,14 @@ import Foundation
 public final class JoyConSession {
     public let side: Side
     public private(set) var isReady = false
+    /// Nil until they are read, and for a Joy-Con that doesn't say.
+    public private(set) var colors: JoyConColors?
+    /// The player lights that are on, as `PlayerLights` gives them.
+    public var lights: UInt8 = 0b0001 {
+        didSet {
+            if isReady, lights != oldValue { enqueue(.setPlayerLEDs(lights)) { _ in } }
+        }
+    }
 
     public var onSend: ([UInt8]) -> Void = { _ in }
     public var onReady: () -> Void = {}
@@ -40,19 +48,22 @@ public final class JoyConSession {
         self.clock = clock
     }
 
-    /// Reads the stick calibration, turns on input and lights player 1.
+    /// Reads the calibration and the colors, turns on input and the lights.
     public func start() {
         readCalibration(at: StickCalibration.factoryAddress, parse: StickCalibration.init(factory:))
         readCalibration(at: StickCalibration.userAddress, parse: StickCalibration.init(user:))
         read(rotationBiasAddress, name: "gyro calibration") { session, block in
             if let bias = parseRotationBias(block) { session.rotationBias = bias }
         }
+        read(JoyConColors.address, name: "colors") { session, block in
+            session.colors = JoyConColors(block)
+        }
         enqueue(.setFeatureMask(Self.features)) { _ in }
         enqueue(.prepareVibration) { _ in }
         enqueue(.enableFeatures(Self.features)) { [weak self] reply in
             guard let self else { return }
             guard reply != nil else { return self.onFailure() }
-            self.enqueue(.setPlayerLEDs(0b0001)) { _ in }
+            self.enqueue(.setPlayerLEDs(self.lights)) { _ in }
             self.enqueue(.playConnectSample) { _ in }
             self.isReady = true
             self.lastInputAt = self.clock()
