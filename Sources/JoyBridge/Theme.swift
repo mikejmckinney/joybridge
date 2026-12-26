@@ -65,6 +65,28 @@ extension View {
     }
 }
 
+/// A menu that looks like the other buttons. The system's own is hard to read
+/// on these backgrounds when another app is in front.
+struct CapMenu<Items: View>: View {
+    let title: String
+    var width: CGFloat?
+    @ViewBuilder let items: Items
+
+    var body: some View {
+        Menu { items } label: {
+            HStack(spacing: 6) {
+                Text(title).truncationMode(.tail)
+                if width != nil { Spacer(minLength: 0) }
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+            }
+            .capLabel(width: width)
+        }
+        .menuStyle(.button)
+        .buttonStyle(KeyCap())
+        .fixedSize(horizontal: width != nil, vertical: false)
+    }
+}
+
 /// A title with a slider and the number, which can be typed too.
 struct SliderRow: View {
     let title: String

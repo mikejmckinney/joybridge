@@ -114,15 +114,17 @@ private struct KeyMenu: View {
 
     var body: some View {
         LabeledContent(title) {
-            Picker(title, selection: $key) {
-                Text(noAction).tag(String?.none)
-                ForEach(KeyMap.keyGroups, id: \.self) { names in
-                    Divider()
-                    ForEach(names, id: \.self) { Text(actionLabel($0)).tag(String?.some($0)) }
+            CapMenu(title: actionLabel(key), width: 170) {
+                Picker(title, selection: $key) {
+                    Text(noAction).tag(String?.none)
+                    ForEach(KeyMap.keyGroups, id: \.self) { names in
+                        Divider()
+                        ForEach(names, id: \.self) { Text(actionLabel($0)).tag(String?.some($0)) }
+                    }
                 }
+                .pickerStyle(.inline)
+                .labelsHidden()
             }
-            .labelsHidden()
-            .frame(width: 170)
         }
     }
 }

@@ -122,7 +122,7 @@ private struct ProfileMenu: View {
     @State private var isAskingToDelete = false
 
     var body: some View {
-        Menu {
+        CapMenu(title: "Profile: \(bridge.profiles.active.name)") {
             Picker("Profile", selection: Binding(
                 get: { bridge.profiles.active.name }, set: { name in bridge.change { $0.choose(name) } }
             )) {
@@ -141,15 +141,7 @@ private struct ProfileMenu: View {
             }
             Button("Delete…") { isAskingToDelete = true }
                 .disabled(bridge.profiles.names.count == 1)
-        } label: {
-            HStack(spacing: 6) {
-                Text("Profile: \(bridge.profiles.active.name)").truncationMode(.tail)
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
-            }
-            .capLabel()
         }
-        .menuStyle(.button)
-        .buttonStyle(KeyCap())
         .frame(maxWidth: 230, alignment: .trailing)
         .help("A profile keeps its own output, buttons, speeds and gyro settings.")
         .alert(
