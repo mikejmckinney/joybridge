@@ -18,7 +18,7 @@ final class Bridge: ObservableObject {
     let monitor = InputMonitor()
     private let central = JoyConCentral()
     private let frontApp = FrontApp()
-    private let lowBattery = LowBattery()
+    let lowBattery = LowBattery()
     private static let approvedKey = "approvedJoyCons"
     private let file: ProfileFile
     private var gate: InputGate

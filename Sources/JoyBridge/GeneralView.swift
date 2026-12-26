@@ -8,13 +8,14 @@ struct GeneralView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 15) {
                 controllers
                 Rule()
                 permissions
                 Spacer(minLength: 0)
             }
-            .padding(32)
+            .padding(.horizontal, 32)
+            .padding(.vertical, 26)
             .frame(width: 550, alignment: .topLeading)
             .frame(maxHeight: .infinity)
             .background(Color(hex: 0x203040).opacity(0.75))
@@ -56,6 +57,7 @@ struct GeneralView: View {
                 if case .connected(_, let battery, _) = bridge.links[side] { BatteryLabel(battery: battery) }
             }
         }
+        LowBatteryToggle(lowBattery: bridge.lowBattery, isGuessing: isGuessingBattery)
         Button(action: bridge.rememberThisMac) { Text("Reconnect Without SYNC…").capLabel() }
             .buttonStyle(KeyCap())
             .disabled(!bridge.isConnected)
@@ -73,6 +75,11 @@ struct GeneralView: View {
             } message: {
                 Text("JoyBridge disconnects them and asks again before one can control your Mac. Profiles stay.")
             }
+    }
+
+    /// Whether a connected Joy-Con keeps its battery level to itself.
+    private var isGuessingBattery: Bool {
+        bridge.links.values.contains { if case .connected(_, let battery, _) = $0 { battery.isEstimate } else { false } }
     }
 
     private func state(of side: Side) -> String {
@@ -146,6 +153,36 @@ private struct AllowedLabel: LabelStyle {
         HStack(spacing: 7) {
             configuration.icon
             configuration.title.foregroundStyle(Theme.muted)
+        }
+    }
+}
+
+private struct LowBatteryToggle: View {
+    @ObservedObject var lowBattery: LowBattery
+    let isGuessing: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Low battery notifications")
+                Spacer()
+                Toggle("Low battery notifications", isOn: Binding(get: { lowBattery.isOn }, set: lowBattery.turn))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .labelsHidden()
+            }
+            if lowBattery.isRefused {
+                HStack {
+                    Text("macOS doesn't allow them.").foregroundStyle(Theme.warning)
+                    Button("Open Notification Settings…", action: SettingsPage.notifications.open).buttonStyle(.link)
+                }
+                .font(.system(size: 13))
+            } else if lowBattery.isOn, isGuessing {
+                Text("A connected Joy-Con hasn't sent its battery level yet. JoyBridge doesn't warn from a guess.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }

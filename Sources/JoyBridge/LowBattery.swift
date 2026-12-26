@@ -1,26 +1,56 @@
 import JoyConKit
 import UserNotifications
 
-/// Tells the user about a low battery with a notification. macOS asks for the
-/// permission the first time, and System Settings can turn it off later.
-final class LowBattery: NSObject, UNUserNotificationCenterDelegate {
+/// Tells the user about a low battery with a notification, if they want that.
+final class LowBattery: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
+    private static let key = "lowBatteryNotifications"
+
+    @Published private(set) var isOn = UserDefaults.standard.bool(forKey: key)
+    /// macOS doesn't let JoyBridge show notifications.
+    @Published private(set) var isRefused = false
+
     private var watch = BatteryWatch()
 
+    /// Asks macOS right away, and shows that it works, instead of finding out
+    /// when a battery runs low.
+    func turn(_ isOn: Bool) {
+        set(isOn)
+        isRefused = false
+        guard isOn else { return }
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { isAllowed, error in
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.isOn else { return }
+                if isAllowed {
+                    self.post("Low battery notifications are on", "You get one at 20% and one at 10%.", id: "on")
+                } else {
+                    Log.write("notifications not allowed\(error.map { ": \($0.localizedDescription)" } ?? "")")
+                    self.set(false)
+                    self.isRefused = true
+                }
+            }
+        }
+    }
+
     func check(_ side: Side, joyCon: UUID, _ battery: Battery) {
-        guard let percent = watch.warning(for: joyCon, battery) else { return }
+        guard isOn, let percent = watch.warning(for: joyCon, battery) else { return }
         Log.write("\(side): battery low, \(percent)%")
-        let content = UNMutableNotificationContent()
-        content.title = "\(side.name): \(percent)% battery left"
-        content.body = "It charges on the Switch 2 or in a charging grip."
         // A later one for the same Joy-Con takes the place of the first.
-        let request = UNNotificationRequest(identifier: "battery-\(side.rawValue)", content: content, trigger: nil)
+        post("\(side.name): \(percent)% battery left", "It charges on the Switch 2 or in a charging grip.", id: side.rawValue)
+    }
+
+    private func set(_ isOn: Bool) {
+        self.isOn = isOn
+        UserDefaults.standard.set(isOn, forKey: Self.key)
+    }
+
+    private func post(_ title: String, _ text: String, id: String) {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = text
         let center = UNUserNotificationCenter.current()
         center.delegate = self
-        center.requestAuthorization(options: [.alert, .sound]) { isAllowed, error in
-            guard isAllowed else {
-                return Log.write("notifications not allowed\(error.map { ": \($0.localizedDescription)" } ?? "")")
-            }
-            center.add(request) { if let error = $0 { Log.write("notification: \(error.localizedDescription)") } }
+        center.add(UNNotificationRequest(identifier: "battery-\(id)", content: content, trigger: nil)) { error in
+            if let error { Log.write("notification: \(error.localizedDescription)") }
         }
     }
 
