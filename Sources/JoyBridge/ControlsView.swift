@@ -25,6 +25,13 @@ struct ControlsView: View {
                 if callout.isOnRail { railTab(callout) } else { label(callout) }
             }
             ForEach(Side.allCases, id: \.self) { status($0) }
+            if bridge.outputKind == .gamepad {
+                Text("Player 1, with both Joy-Cons")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Theme.muted)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 20)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onChange(of: bridge.outputKind) { editing = nil }

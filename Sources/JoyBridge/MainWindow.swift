@@ -30,11 +30,14 @@ struct MainWindow: View {
             Rule()
             Footer(bridge: bridge, monitor: bridge.monitor)
         }
-        .frame(width: 1100, height: 740)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.background)
         .foregroundStyle(Theme.text)
         .tint(Theme.mint)
+        // The top bar takes the place of the title bar, whose 32 points macOS
+        // adds to this height.
         .ignoresSafeArea()
+        .frame(width: 1100, height: 708)
         .preferredColorScheme(.dark)
         .onAppear { bridge.monitor.isWatched = true }
         .onDisappear { bridge.monitor.isWatched = false }
@@ -77,7 +80,7 @@ private struct TopBar: View {
                     Label(item.rawValue, systemImage: item.symbol)
                         .font(.system(size: 14, weight: page == item ? .semibold : .regular))
                         .padding(.horizontal, 12)
-                        .frame(height: 32)
+                        .frame(height: 30)
                         .background(page == item ? Color(hex: 0x414B58) : .clear, in: .rect(cornerRadius: 7))
                         .contentShape(.rect)
                 }
@@ -102,7 +105,7 @@ private struct TopBar: View {
         // Clear of the window's own three buttons.
         .padding(.leading, 88)
         .padding(.trailing, 16)
-        .frame(height: 50)
+        .frame(height: 40)
         .background(Theme.bar)
     }
 }
@@ -136,9 +139,14 @@ private struct ProfileMenu: View {
             Button("Delete…") { isAskingToDelete = true }
                 .disabled(bridge.profiles.names.count == 1)
         } label: {
-            Text("Profile: \(bridge.profiles.active.name)")
+            HStack(spacing: 6) {
+                Text("Profile: \(bridge.profiles.active.name)").truncationMode(.tail)
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+            }
+            .capLabel()
         }
-        .fixedSize()
+        .menuStyle(.button)
+        .buttonStyle(KeyCap())
         .frame(maxWidth: 230, alignment: .trailing)
         .help("A profile keeps its own output, buttons, speeds and gyro settings.")
         .alert(
@@ -186,7 +194,7 @@ private struct Footer: View {
         }
         .font(.system(size: 14))
         .padding(.horizontal, 26)
-        .frame(height: 50)
+        .frame(height: 48)
         .background(Theme.bar)
     }
 
