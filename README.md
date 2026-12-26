@@ -314,10 +314,11 @@ Accessibility.
   sends. At 33, a press waits up to 30 ms for the next one. macOS chooses that
   rate, and asking it for a faster one made no difference. A game streamed from
   the internet adds its own delay, so compare with a gamepad test page.
-- *The battery shows volts too:* the Joy-Con hasn't given its own battery level,
-  so the percentage is a rough guess from the voltage. The log says why. **Low
-  battery notifications** under **General** come at 20% and 10%, and only from the
-  Joy-Con's own level.
+- *The battery level differs from the Switch's:* a Joy-Con gives its level in ten
+  steps. JoyBridge asks for it once, when the Joy-Con connects, and then follows
+  the voltage. If it says "about", the level didn't come and the voltage is all
+  there is to go by. The log tells which it was: look for `gauge` and `battery
+  scale`. **Low battery notifications** under **General** come at 20% and 10%.
 - *The view or pointer drifts with nobody touching the stick:* open **Sensors**
   under **Controls** and raise that stick's **Dead zone** until its dot rests inside
   the ring.

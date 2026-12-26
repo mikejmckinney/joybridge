@@ -152,17 +152,18 @@ struct Rule: View {
 }
 
 struct BatteryLabel: View {
-    let battery: Battery
+    let battery: Battery?
 
     var body: some View {
-        if let percent = battery.percent {
+        if let battery {
+            let percent = battery.percent
             HStack(spacing: 5) {
                 Image(systemName: "battery.\(symbolStep(percent))percent")
                     .symbolRenderingMode(.palette)
                     .foregroundStyle(percent <= 20 ? Theme.warning : Theme.mint, Theme.muted)
-                Text(battery.isEstimate ? "about \(percent)%" : "\(percent)%").foregroundStyle(Theme.muted)
+                Text(battery.source == .gauge ? "\(percent)%" : "about \(percent)%").foregroundStyle(Theme.muted)
             }
-            .help(battery.summary.map { "Battery \($0)" } ?? "")
+            .help("Battery \(battery.summary)")
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Battery about \(percent)%")
         }

@@ -8,6 +8,8 @@ public final class JoyConSession {
     public private(set) var isReady = false
     /// Nil until they are read, and for a Joy-Con that doesn't say.
     public private(set) var colors: JoyConColors?
+    /// Nil for about a second, until there is something to go by.
+    public var battery: Battery? { meter.battery }
     /// The player lights that are on, as `PlayerLights` gives them.
     public var lights: UInt8 = 0b0001 {
         didSet {
@@ -37,6 +39,8 @@ public final class JoyConSession {
     private let clock: () -> TimeInterval
     private var calibration = StickCalibration.typical
     private var rotationBias = SIMD3<Float>.zero
+    private var meter = BatteryMeter()
+    private var hasLoggedBattery = false
     private var waiting: [Request] = []
     private var current: Request?
     private var attempts = 0
@@ -48,7 +52,7 @@ public final class JoyConSession {
         self.clock = clock
     }
 
-    /// Reads the calibration and the colors, turns on input and the lights.
+    /// Reads what is stored in the Joy-Con, turns on input and the lights.
     public func start() {
         readCalibration(at: StickCalibration.factoryAddress, parse: StickCalibration.init(factory:))
         readCalibration(at: StickCalibration.userAddress, parse: StickCalibration.init(user:))
@@ -57,6 +61,11 @@ public final class JoyConSession {
         }
         read(JoyConColors.address, name: "colors") { session, block in
             session.colors = JoyConColors(block)
+        }
+        read(BatteryScale.address, name: "battery scale") { session, block in
+            session.meter.scale = BatteryScale(block)
+            let edges = session.meter.scale.map { $0.millivolts.map(String.init).joined(separator: " ") }
+            session.onLog("battery scale: \(edges ?? "not one, using the published one")")
         }
         enqueue(.setFeatureMask(Self.features)) { _ in }
         enqueue(.prepareVibration) { _ in }
@@ -111,8 +120,22 @@ public final class JoyConSession {
             report: data, side: side, calibration: calibration, rotationBias: rotationBias
         ) else { return nil }
         lastInputAt = clock()
+        meter.add(volts: input.batteryVolts)
+        if !hasLoggedBattery, let comparison = meter.comparison {
+            hasLoggedBattery = true
+            onLog("battery: \(comparison)")
+        }
         return input
     }
+
+    /// Takes input report 0x07 or 0x08, for the battery gauge alone.
+    /// - Returns: whether the gauge was in it.
+    public func receiveStatus(_ data: Data) -> Bool {
+        meter.add(status: data)
+    }
+
+    /// Whether any input came since setup.
+    public var hasInput: Bool { isReady && meter.hasVolts }
 
     /// The Joy-Con is still connected but stopped sending input.
     public var hasStalled: Bool {
