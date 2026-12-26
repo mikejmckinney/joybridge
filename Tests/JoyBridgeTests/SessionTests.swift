@@ -28,6 +28,17 @@ final class SessionTests: XCTestCase {
         ].map(bytes))
     }
 
+    func testInputWithoutAVoltageIsStillInput() {
+        let session = session()
+        let joyCon = FakeJoyCon(session)
+        session.start()
+        XCTAssertFalse(session.hasInput)
+        for _ in 0..<40 { XCTAssertNotNil(session.receiveInput(report(millivolts: 0))) }
+        XCTAssertTrue(session.hasInput)
+        XCTAssertNil(session.battery)
+        _ = joyCon
+    }
+
     func testReadsTheColorsItWasMadeIn() throws {
         let session = session()
         let joyCon = FakeJoyCon(session)

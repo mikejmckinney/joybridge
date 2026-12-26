@@ -316,9 +316,8 @@ Accessibility.
   the internet adds its own delay, so compare with a gamepad test page.
 - *The battery level differs from the Switch's:* a Joy-Con gives its level in ten
   steps. JoyBridge asks for it once, when the Joy-Con connects, and then follows
-  the voltage. If it says "about", the level didn't come and the voltage is all
-  there is to go by. The log tells which it was: look for `gauge` and `battery
-  scale`. **Low battery notifications** under **General** come at 20% and 10%.
+  the voltage. "About" means the voltage has moved it since, or that the level
+  didn't come. The log tells: look for `gauge` and `battery scale`. **Low battery notifications** under **General** come at 20% and 10%.
 - *The view or pointer drifts with nobody touching the stick:* open **Sensors**
   under **Controls** and raise that stick's **Dead zone** until its dot rests inside
   the ring.

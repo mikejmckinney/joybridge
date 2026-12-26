@@ -18,7 +18,7 @@ final class BatteryTests: XCTestCase {
 
     func testEachStepOfTheScaleIsATenth() {
         let scale = BatteryScale.published
-        XCTAssertEqual([4.2, 3.74, 3.73, 3.5, 3.3, 3.22, 3.18, 3.1, 3.065, 3.0, 2.8, 2.5].map(scale.level), [9, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 0])
+        XCTAssertEqual([4.2, 3.74, 3.73, 3.5, 3.3, 3.22, 3.18, 3.1, 3.065, 3.0, 2.8, 2.5].map { Int(scale.position(at: $0)) }, [9, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 0])
     }
 
     func testAPairThatTheConsoleShowsAsFullIsNearlyFull() {
@@ -40,10 +40,31 @@ final class BatteryTests: XCTestCase {
         add(3.12, times: 1)
         XCTAssertEqual(meter.battery?.summary, "50%")
         XCTAssertEqual(meter.comparison, "gauge 4 of 9, 3.120 V, which is level 3 on the published scale")
-        add(3.02, times: 5000)
-        XCTAssertEqual(meter.battery?.summary, "30%", "two steps down on the scale")
+        add(3.0, times: 5000)
+        XCTAssertEqual(meter.battery?.summary, "about 20% (3.00 V)", "no longer what the gauge said")
+        XCTAssertEqual(meter.battery?.source, .tracked)
         XCTAssertTrue(meter.add(status: Data([0x2B, 0x27, 0x00, 0x00])))
         XCTAssertEqual(meter.battery?.summary, "100%", "charging flags are not part of the level")
+    }
+
+    func testReachesBothEndsWhereverTheGaugeWas() {
+        // The scale says level 8 at 3.65 V.
+        for (gauge, levels) in [(UInt8(9), [9, 1, 0, 0, 9]), (8, [8, 1, 0, 0, 9]), (4, [4, 0, 0, 0, 9])] {
+            meter = BatteryMeter()
+            XCTAssertTrue(meter.add(status: Data([0x2A, gauge << 2])))
+            let shown = [3.65, 3.0, 2.75, 2.6, 4.19].map { volts in
+                add(volts, times: 10_000)
+                return meter.battery?.level
+            }
+            XCTAssertEqual(shown, levels, "gauge \(gauge)")
+        }
+    }
+
+    func testLowReadingsAtConnectDoNotRaiseTheLevelLater() {
+        XCTAssertTrue(meter.add(status: Data([0x2A, 8 << 2])))
+        add(3.4, times: 30)
+        add(3.65, times: 5000)
+        XCTAssertEqual(meter.battery?.summary, "90%")
     }
 
     func testAShortSagChangesNothing() {

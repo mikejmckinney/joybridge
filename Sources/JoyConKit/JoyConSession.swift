@@ -6,6 +6,8 @@ import Foundation
 public final class JoyConSession {
     public let side: Side
     public private(set) var isReady = false
+    /// Whether any input came since setup.
+    public private(set) var hasInput = false
     /// Nil until they are read, and for a Joy-Con that doesn't say.
     public private(set) var colors: JoyConColors?
     /// Nil for about a second, until there is something to go by.
@@ -120,6 +122,7 @@ public final class JoyConSession {
             report: data, side: side, calibration: calibration, rotationBias: rotationBias
         ) else { return nil }
         lastInputAt = clock()
+        hasInput = true
         meter.add(volts: input.batteryVolts)
         if !hasLoggedBattery, let comparison = meter.comparison {
             hasLoggedBattery = true
@@ -133,9 +136,6 @@ public final class JoyConSession {
     public func receiveStatus(_ data: Data) -> Bool {
         meter.add(status: data)
     }
-
-    /// Whether any input came since setup.
-    public var hasInput: Bool { isReady && meter.hasVolts }
 
     /// The Joy-Con is still connected but stopped sending input.
     public var hasStalled: Bool {
