@@ -22,6 +22,12 @@ public struct Profile: Codable, Equatable, Sendable {
     /// Who holds which Joy-Con with a gamepad each, player 1 first.
     public var players: [Side] { isSwapped ? [.right, .left] : [.left, .right] }
 
+    /// Whether what shakes right now is still in the right hand and as strong
+    /// as it should be after a change from `old`.
+    public func keepsRumble(of old: Profile) -> Bool {
+        players == old.players && keyMap.rumbleStrength == old.keyMap.rumbleStrength
+    }
+
     private enum CodingKeys: String, CodingKey {
         case name, output, keyMap, gamepad, twoGamepads
         case isSwapped = "playersSwapped"

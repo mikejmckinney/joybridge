@@ -2,8 +2,9 @@ import Foundation
 
 /// Follows how fast the right Joy-Con turns.
 struct GyroTurn {
-    /// Smoothing fades out between these speeds, in degrees per second. A quick
-    /// turn isn't a tremor, and lag would show the most in one.
+    /// Between these speeds, in degrees per second, more and more of a turn skips
+    /// the smoothing. A quick turn isn't a tremor, and lag would show the most
+    /// in one.
     private static let smoothedBelow: Float = 30
     private static let directFrom: Float = 60
 
@@ -12,6 +13,9 @@ struct GyroTurn {
     private var last: JoyConInput?
     /// Degrees per second. Turning right and tilting up are positive.
     private(set) var speed = SIMD2<Float>.zero
+    /// The smoothed part of it. Quick turns stay out of here, or they would go
+    /// on after the hand has stopped.
+    private var smoothed = SIMD2<Float>.zero
 
     /// Returns whether this is a new report. The state also changes when only
     /// the left Joy-Con reports.
@@ -22,12 +26,15 @@ struct GyroTurn {
         guard let right else {
             up = nil
             speed = .zero
+            smoothed = .zero
             return false
         }
         up = up.map { $0 + (right.acceleration - $0) * 0.1 } ?? right.acceleration
         let now = SIMD2(yaw(of: right.rotation), right.rotation.x)
-        let slowness = (Self.directFrom - length(now)) / (Self.directFrom - Self.smoothedBelow)
-        speed = now + (speed - now) * smoothing * max(0, min(1, slowness))
+        let quickness = (length(now) - Self.smoothedBelow) / (Self.directFrom - Self.smoothedBelow)
+        let direct = now * max(0, min(1, quickness))
+        smoothed = (now - direct) * (1 - smoothing) + smoothed * smoothing
+        speed = direct + smoothed
         return true
     }
 
