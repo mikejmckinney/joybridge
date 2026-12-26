@@ -13,8 +13,9 @@ Apple can present them as a gamepad (see [Gamepad output](#gamepad-output)).
 
 **Status:** on 25 and 26 December 2026 a pair of Joy-Cons connected to a MacBook
 Pro. They worked as a mouse, as a gamepad with rumble, as two gamepads, and aimed
-by gyro. Matching the gyro to a game, pairing without SYNC, the player lights and
-showing the Joy-Cons' own colors haven't been tried on real ones.
+by gyro. The player lights, the Joy-Cons' own colors and Pause work too. Matching
+the gyro to a game, pairing without SYNC and the battery level the Joy-Con gives
+haven't been tried on real ones.
 The tests replay a recorded session between a right Joy-Con 2 and a Switch 2, and
 press real keys on macOS.
 
@@ -60,7 +61,10 @@ the rest.
 - **Gyro** and **Pointer** have the speeds, with a preview that moves the way
   the pointer would.
 - **General** has the connection, permissions, Start at login, updates and the
-  log.
+  log. **Appearance** there makes the window light or dark. **System** follows the
+  Mac.
+
+<img src="docs/light.webp" width="660" alt="The Controls page in the light appearance.">
 
 **Pause** stops the Joy-Cons from doing anything on the Mac, and the window still
 shows every press. A gamepad stays connected while paused, so games don't lose it.
@@ -71,7 +75,7 @@ A profile keeps its own output, buttons, speeds, Mouse Mode and Gyro Aiming. Mak
 one per game with **Profile > New Profile…** in the window. It starts as a copy
 of the one in use. Switch in the window or the menu.
 
-<img src="docs/general.webp" width="660" alt="The General page: both Joy-Cons, low battery notifications and permissions on the left, and the profile with its apps, Export, Import and Restore Defaults on the right.">
+<img src="docs/general.webp" width="660" alt="The General page: both Joy-Cons, low battery notifications and permissions on the left, and Start at login, Appearance and the profile with Add App, Export, Import and Restore Defaults on the right.">
 
 **General** has the rest for the profile in use:
 
@@ -207,7 +211,7 @@ gamepad of its own. Hold it sideways with SL and SR on top. This needs the
 | View | Capture | C |
 | Xbox | | Home |
 
-<img src="docs/two-players.webp" width="660" alt="Two players: each Joy-Con sideways, with the Xbox button of each of its own.">
+<img src="docs/two-players.webp" width="660" alt="Two players: each Joy-Con sideways, ZL and ZR at the ends, with the Xbox button of each of its own.">
 
 **Swap Players**, in the window and the menu, gives each player the other Joy-Con
 with its lights and rumble. Games keep both players. Each game shakes only the
