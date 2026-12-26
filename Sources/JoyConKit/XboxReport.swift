@@ -6,35 +6,17 @@ public enum XboxReport {
     public static let vendorID: UInt32 = 0x045E
     public static let productID: UInt32 = 0x0B13
 
-    /// Buttons go by position, so B, the bottom button, acts as the Xbox A.
-    private static let layout: [(Buttons, byte: Int, bit: UInt8)] = [
-        (.b, 14, 0x01), (.a, 14, 0x02), (.y, 14, 0x08), (.x, 14, 0x10),
-        (.l, 14, 0x40), (.r, 14, 0x80),
-        (.minus, 15, 0x04), (.plus, 15, 0x08), (.home, 15, 0x10),
-        (.leftStick, 15, 0x20), (.rightStick, 15, 0x40),
-        (.capture, 16, 0x01),
+    private static let layout: [(XboxButton, byte: Int, bit: UInt8)] = [
+        (.a, 14, 0x01), (.b, 14, 0x02), (.x, 14, 0x08), (.y, 14, 0x10),
+        (.lb, 14, 0x40), (.rb, 14, 0x80),
+        (.view, 15, 0x04), (.menu, 15, 0x08), (.xbox, 15, 0x10),
+        (.ls, 15, 0x20), (.rs, 15, 0x40),
+        (.share, 16, 0x01),
     ]
-
-    private static let names: [Buttons: String] = [
-        .b: "A", .a: "B", .y: "X", .x: "Y", .l: "LB", .r: "RB", .zl: "LT", .zr: "RT",
-        .minus: "View", .plus: "Menu", .home: "Xbox", .capture: "Share",
-        .leftStick: "LS", .rightStick: "RS",
-        .up: "D-pad ↑", .down: "D-pad ↓", .left: "D-pad ←", .right: "D-pad →",
-    ]
-
-    /// What an Xbox controller calls the button that a Joy-Con button acts as.
-    /// Nil when games never see it.
-    /// - Parameters:
-    ///   - name: as in the key map.
-    ///   - isSideways: whether each Joy-Con is a gamepad of its own.
-    public static func label(for name: String, isSideways: Bool) -> String? {
-        guard let button = KeyMap.button(named: name) else { return nil }
-        guard isSideways else { return names[button] }
-        return GamepadState.sidewaysButtons[button].flatMap { names[$0] }
-    }
 
     /// - Parameter rightStick: replaces the one in `state`.
-    public static func encode(_ state: GamepadState, rightStick: SIMD2<Float>? = nil) -> Data {
+    public static func encode(_ state: GamepadState, map: GamepadMap, rightStick: SIMD2<Float>? = nil) -> Data {
+        let pressed = map.pressed(by: state)
         let rightStick = rightStick ?? state.rightStick
         var report = [UInt8](repeating: 0, count: 17)
         report[0] = 1
@@ -42,10 +24,10 @@ public enum XboxReport {
         for (index, axis) in axes.enumerated() {
             store(UInt16((min(1, max(-1, axis)) + 1) / 2 * 65535), in: &report, at: 1 + index * 2)
         }
-        store(state.buttons.contains(.zl) ? 1023 : 0, in: &report, at: 9)
-        store(state.buttons.contains(.zr) ? 1023 : 0, in: &report, at: 11)
-        report[13] = hat(state.buttons)
-        for (button, byte, bit) in layout where state.buttons.contains(button) {
+        store(pressed.contains(.lt) ? 1023 : 0, in: &report, at: 9)
+        store(pressed.contains(.rt) ? 1023 : 0, in: &report, at: 11)
+        report[13] = hat(pressed)
+        for (button, byte, bit) in layout where pressed.contains(button) {
             report[byte] |= bit
         }
         return Data(report)
@@ -65,7 +47,7 @@ public enum XboxReport {
     }
 
     /// 1 is up, then clockwise to 8. 0 is centered.
-    private static func hat(_ buttons: Buttons) -> UInt8 {
+    private static func hat(_ buttons: Set<XboxButton>) -> UInt8 {
         let x = (buttons.contains(.right) ? 1 : 0) - (buttons.contains(.left) ? 1 : 0)
         let y = (buttons.contains(.up) ? 1 : 0) - (buttons.contains(.down) ? 1 : 0)
         switch (x, y) {

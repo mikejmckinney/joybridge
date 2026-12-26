@@ -35,7 +35,7 @@ struct JoyBridgeMenu: View {
         }
         Divider()
         Picker("Profile", selection: Binding(
-            get: { bridge.profiles.active.name }, set: { name in bridge.change { $0.choose(name) } }
+            get: { bridge.profiles.active.name }, set: bridge.chooseProfile
         )) {
             ForEach(bridge.profiles.names, id: \.self) { Text($0).tag($0) }
         }

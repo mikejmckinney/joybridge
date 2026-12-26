@@ -91,6 +91,16 @@ private struct TopBar: View {
                 .accessibilityAddTraits(page == item ? .isSelected : [])
             }
             Spacer()
+            Button(action: bridge.undo) {
+                Image(systemName: "arrow.uturn.backward").font(.system(size: 13)).frame(width: 34, height: 28)
+            }
+            .buttonStyle(KeyCap())
+            .keyboardShortcut("z")
+            .disabled(bridge.lastChange == nil)
+            .opacity(bridge.lastChange == nil ? 0.5 : 1)
+            .help(bridge.lastChange.map { "Undo: \($0)" } ?? "Nothing to undo")
+            .accessibilityLabel(bridge.lastChange.map { "Undo \($0)" } ?? "Undo")
+            .padding(.trailing, 8)
             ProfileMenu(bridge: bridge)
             HStack(spacing: 10) {
                 if bridge.isPaused {
@@ -124,7 +134,7 @@ private struct ProfileMenu: View {
     var body: some View {
         CapMenu(title: "Profile: \(bridge.profiles.active.name)") {
             Picker("Profile", selection: Binding(
-                get: { bridge.profiles.active.name }, set: { name in bridge.change { $0.choose(name) } }
+                get: { bridge.profiles.active.name }, set: bridge.chooseProfile
             )) {
                 ForEach(bridge.profiles.names, id: \.self) { Text($0).tag($0) }
             }
@@ -150,16 +160,20 @@ private struct ProfileMenu: View {
         ) { asked in
             TextField("Name", text: $name)
             Button(asked == .rename ? "Rename" : "Create") {
-                bridge.change { asked == .rename ? $0.renameActive(to: name) : $0.addCopy(named: name) }
+                if asked == .rename {
+                    bridge.change("Rename profile") { $0.renameActive(to: name) }
+                } else {
+                    bridge.change("New profile") { $0.addCopy(named: name) }
+                }
             }
             Button("Cancel", role: .cancel) {}
         } message: { asked in
             if asked == .new { Text("It starts as a copy of “\(bridge.profiles.active.name)”. A game's name works well.") }
         }
         .confirmationDialog("Delete “\(bridge.profiles.active.name)”?", isPresented: $isAskingToDelete) {
-            Button("Delete", role: .destructive) { bridge.change { $0.removeActive() } }
+            Button("Delete", role: .destructive) { bridge.change("Delete profile") { $0.removeActive() } }
         } message: {
-            Text("Its button, speed and gyro settings are lost.")
+            Text("Its button, speed and gyro settings go too.")
         }
     }
 }

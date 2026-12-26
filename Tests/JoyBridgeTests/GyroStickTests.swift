@@ -140,9 +140,9 @@ final class GyroStickTests: XCTestCase {
 
     func testTheReportCarriesTheNewStick() {
         let state = state(thumb: SIMD2(0.5, 0.5))
-        let report = [UInt8](XboxReport.encode(state, rightStick: SIMD2(1.2, 0)))
+        let report = [UInt8](XboxReport.encode(state, map: .standard, rightStick: SIMD2(1.2, 0)))
         XCTAssertEqual(Array(report[5..<9]), [0xFF, 0xFF, 0xFF, 0x7F])
-        XCTAssertNotEqual(Array(report[5..<9]), Array([UInt8](XboxReport.encode(state))[5..<9]))
+        XCTAssertNotEqual(Array(report[5..<9]), Array([UInt8](XboxReport.encode(state, map: .standard))[5..<9]))
     }
 }
 
@@ -161,9 +161,9 @@ final class GyroMatchTests: XCTestCase {
         while now < 100 + limit {
             let late = Int(delay / 0.03)
             let view = seen.count > late ? seen[seen.count - late] : 0
-            let (report, progress) = match.update(state(holding: [.zl, .l], press(view, now - 100) ? .a : []), now: now)
+            let (pad, tilt, progress) = match.update(state(holding: [.zl, .l], press(view, now - 100) ? .a : []), now: now)
             if progress != .running, progress != .step { return (progress, game.view.x) }
-            let bytes = [UInt8](report)
+            let bytes = [UInt8](XboxReport.encode(pad, map: .standard, rightStick: tilt))
             XCTAssertEqual(bytes[14] & 0x02, 0, "the game must not see A")
             XCTAssertEqual(UInt16(bytes[9]) | UInt16(bytes[10]) << 8, 1023, "ZL stays held")
             let stick = Float(UInt16(bytes[5]) | UInt16(bytes[6]) << 8) / 65535 * 2 - 1

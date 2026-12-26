@@ -6,7 +6,8 @@ import SwiftUI
 struct ControlsView: View {
     @ObservedObject var bridge: Bridge
     @ObservedObject var monitor: InputMonitor
-    @State private var editing: String?
+    @State private var editing: EditTarget?
+    @State private var selected: String?
 
     /// The positions below are in the units of the design, which is 1536 wide.
     private static let scale: CGFloat = 1100.0 / 1536
@@ -25,6 +26,8 @@ struct ControlsView: View {
                 if callout.isOnRail { railTab(callout) } else { label(callout) }
             }
             ForEach(Side.allCases, id: \.self) { status($0) }
+            ChangeButton(selected: $selected, editing: $editing, bridge: bridge, monitor: monitor)
+                .offset(x: 31, y: 16)
             if bridge.outputKind == .gamepad {
                 Text("Player 1, with both Joy-Cons")
                     .font(.system(size: 14))
@@ -67,7 +70,7 @@ struct ControlsView: View {
                 Color.clear
                     .frame(width: 34, height: 34)
                     .contentShape(.circle)
-                    .onTapGesture { edit(name) }
+                    .onTapGesture { editing = .button(name) }
                     .offset(
                         x: center.x * Self.drawingScale - 17,
                         y: (center.y + JoyConLayout.tabHeight) * Self.drawingScale - 17
@@ -111,27 +114,33 @@ struct ControlsView: View {
         )
     }
 
-    private func edit(_ name: String) {
-        if bridge.outputKind == .keyboard { editing = name }
+    private func edit(_ target: EditTarget) {
+        // A gamepad's sticks are its sticks.
+        if bridge.outputKind == .gamepad, case .stick = target { return }
+        editing = target
+    }
+
+    private func isSelected(_ callout: Callout) -> Bool {
+        callout.target == selected.map(EditTarget.button)
     }
 
     private func label(_ callout: Callout) -> some View {
         let isLit = isLit(callout)
         let isLeft = callout.side == .left
         let origin = Self.at(CGPoint(x: isLeft ? 43 : 1238, y: callout.y - 20))
-        return Button { edit(callout.id) } label: {
+        return Button { edit(callout.target) } label: {
             HStack(spacing: 0) {
                 Text(callout.title)
                     .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(isLit ? Theme.mint : Theme.text)
                     .frame(width: 86, alignment: .leading)
-                KeyFace(text: action(callout), isLit: isLit).frame(width: 98, height: 29)
+                KeyFace(text: action(callout), isLit: isLit, isSelected: isSelected(callout)).frame(width: 98, height: 29)
             }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .editor(callout, editing: $editing, bridge: bridge, monitor: monitor, edge: isLeft ? .trailing : .leading)
-        .accessibilityLabel(fullTitle(callout))
+        .editor(for: callout.target, editing: $editing, bridge: bridge, monitor: monitor, edge: isLeft ? .trailing : .leading)
+        .accessibilityLabel(callout.target.title)
         .accessibilityValue("\(action(callout))\(isLit ? ", pressed" : "")")
         .offset(x: origin.x, y: origin.y)
     }
@@ -139,7 +148,7 @@ struct ControlsView: View {
     private func railTab(_ callout: Callout) -> some View {
         let isLit = isLit(callout)
         let center = Self.at(CGPoint(x: callout.side == .left ? 717 : 819, y: callout.y))
-        return Button { edit(callout.id) } label: {
+        return Button { edit(callout.target) } label: {
             VStack(spacing: 2) {
                 Text(callout.title).font(.system(size: 15, weight: .bold))
                     .foregroundStyle(isLit ? Theme.ink : Theme.accentText(callout.side, bridge.colors))
@@ -149,14 +158,11 @@ struct ControlsView: View {
             .frame(width: 56, height: 50)
         }
         .buttonStyle(KeyCap(isLit: isLit, radius: 9))
-        .editor(callout, editing: $editing, bridge: bridge, monitor: monitor, edge: .bottom)
-        .accessibilityLabel(fullTitle(callout))
+        .overlay { if isSelected(callout) { SelectionRing(radius: 9) } }
+        .editor(for: callout.target, editing: $editing, bridge: bridge, monitor: monitor, edge: .bottom)
+        .accessibilityLabel(callout.target.title)
         .accessibilityValue("\(action(callout))\(isLit ? ", pressed" : "")")
         .offset(x: center.x - 28, y: center.y - 25)
-    }
-
-    private func fullTitle(_ callout: Callout) -> String {
-        callout.isStickMove ? "\(callout.side == .left ? "Left" : "Right") stick" : fullButtonLabel(callout.name)
     }
 
     private func drawLine(to callout: Callout, in context: GraphicsContext) {
@@ -173,43 +179,6 @@ struct ControlsView: View {
     }
 }
 
-/// A key as it looks in a label, without being a button itself.
-private struct KeyFace: View {
-    let text: String
-    let isLit: Bool
-
-    var body: some View {
-        Text(text)
-            .font(.system(size: 13.5, weight: isLit ? .semibold : .regular))
-            .lineLimit(1)
-            .minimumScaleFactor(0.65)
-            .padding(.horizontal, 6)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .foregroundStyle(isLit ? Theme.ink : Theme.text)
-            .background(isLit ? Theme.lit : Theme.cap, in: .rect(cornerRadius: 6))
-            .overlay {
-                RoundedRectangle(cornerRadius: 6).strokeBorder(isLit ? Theme.mint : Color(hex: 0x5B6775), lineWidth: 1)
-            }
-    }
-}
-
-private extension View {
-    func editor(
-        _ callout: Callout, editing: Binding<String?>, bridge: Bridge, monitor: InputMonitor, edge: Edge
-    ) -> some View {
-        popover(
-            isPresented: Binding(get: { editing.wrappedValue == callout.id }, set: { if !$0 { editing.wrappedValue = nil } }),
-            arrowEdge: edge
-        ) {
-            BindingEditor(
-                name: callout.name, side: callout.side, isStickMove: callout.isStickMove, bridge: bridge, monitor: monitor
-            ) { editing.wrappedValue = nil }
-            // It doesn't get this from the window.
-            .preferredColorScheme(.dark)
-        }
-    }
-}
-
 /// A label and the line from it to its button.
 private struct Callout: Identifiable {
     let side: Side
@@ -222,7 +191,8 @@ private struct Callout: Identifiable {
     /// In the units of the design. The last point is on the button.
     let line: [CGPoint]
 
-    var id: String { isStickMove ? name + "Move" : name }
+    var target: EditTarget { isStickMove ? .stick(side) : .button(name) }
+    var id: EditTarget { target }
 
     private init(_ side: Side, _ name: String, _ title: String? = nil, isStickMove: Bool = false, y: CGFloat, _ line: [(CGFloat, CGFloat)]) {
         self.side = side
@@ -283,6 +253,6 @@ extension Bridge {
         }
         let isSplit = outputKind == .twoGamepads
         if isStickMove { return isSplit || side == .left ? "Left stick" : "Right stick" }
-        return XboxReport.label(for: name, isSideways: isSplit) ?? noAction
+        return gamepadMap.buttons[name]?.label ?? noAction
     }
 }

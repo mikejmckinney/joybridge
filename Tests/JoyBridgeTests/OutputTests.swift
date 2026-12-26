@@ -117,7 +117,7 @@ final class KeyMapListTests: XCTestCase {
         }
         XCTAssertEqual(KeyMap.buttons(on: .left).count + KeyMap.buttons(on: .right).count, 23)
         XCTAssertEqual(KeyMap.keyGroups.joined().count, Set(KeyMap.keyGroups.joined()).count)
-        XCTAssertEqual(KeyMap.keyGroups.joined().count, 79, "every key the app knows")
+        XCTAssertEqual(KeyMap.keyGroups.joined().count, 84, "every key the app knows")
     }
 }
 
@@ -159,7 +159,7 @@ final class SidewaysTests: XCTestCase {
         for (side, buttons) in expected {
             XCTAssertEqual(buttons.reduce(into: Buttons()) { $0.formUnion($1.0) }, .on(side), "every button is listed")
             for (button, name) in buttons {
-                let report = [UInt8](XboxReport.encode(held(side, button)))
+                let report = [UInt8](XboxReport.encode(held(side, button), map: .sideways))
                 let pressed = xbox.filter { report[$0.byte] & $0.bits != 0 }.map(\.name)
                 XCTAssertEqual(pressed, [name], "\(side) \(button)")
                 XCTAssertEqual(report[13], 0, "no d-pad")
@@ -171,12 +171,12 @@ final class SidewaysTests: XCTestCase {
         var state = GamepadState()
         state.apply(JoyConInput(buttons: .left, stick: .zero, batteryVolts: 4), from: .left)
         state.apply(JoyConInput(buttons: .zr, stick: SIMD2(0, 1), batteryVolts: 4), from: .right)
-        XCTAssertEqual(state.sideways(.left).buttons, .b)
+        XCTAssertEqual(state.sideways(.left).buttons, .left)
         XCTAssertEqual(state.sideways(.left).leftStick, .zero)
         XCTAssertEqual(state.sideways(.right).buttons, .zr)
         state.clear(.right)
         XCTAssertEqual(state.sideways(.right), GamepadState(), "a Joy-Con that left lets go of everything")
-        XCTAssertEqual(state.sideways(.left).buttons, .b)
+        XCTAssertEqual(state.sideways(.left).buttons, .left)
     }
 }
 
@@ -480,30 +480,23 @@ final class InputGateTests: XCTestCase {
 final class XboxReportTests: XCTestCase {
     /// The window tells people what games get, so its labels have to be true.
     func testEveryLabelledButtonReachesTheGame() {
-        let idle = XboxReport.encode(GamepadState())
+        let idle = XboxReport.encode(GamepadState(), map: .standard)
         for side in Side.allCases {
             for name in KeyMap.buttons(on: side) {
                 guard let button = KeyMap.button(named: name) else { return XCTFail(name) }
                 var state = GamepadState()
                 state.apply(JoyConInput(buttons: button, stick: .zero, batteryVolts: 4), from: side)
-                XCTAssertEqual(
-                    XboxReport.encode(state) != idle, XboxReport.label(for: name, isSideways: false) != nil, name
-                )
-                XCTAssertEqual(
-                    XboxReport.encode(state.sideways(side)) != idle,
-                    XboxReport.label(for: name, isSideways: true) != nil, "\(name) sideways"
-                )
+                for (map, seen) in [(GamepadMap.standard, state), (.sideways, state.sideways(side))] {
+                    XCTAssertEqual(XboxReport.encode(seen, map: map) != idle, map.buttons[name] != nil, name)
+                }
             }
         }
-        XCTAssertEqual(XboxReport.label(for: "b", isSideways: false), "A")
-        XCTAssertEqual(XboxReport.label(for: "b", isSideways: true), "X")
-        XCTAssertEqual(XboxReport.label(for: "right", isSideways: true), "Y")
     }
 
     func testLayout() {
-        XCTAssertEqual([UInt8](XboxReport.encode(state())), bytes("01 ff7fff7fff7fff7f 0000 0000 00 00 00 00"))
+        XCTAssertEqual([UInt8](XboxReport.encode(state(), map: .standard)), bytes("01 ff7fff7fff7fff7f 0000 0000 00 00 00 00"))
         let busy = state([.b, .zl, .up, .right, .plus, .capture], left: SIMD2(-1, 1), right: SIMD2(1, -1))
-        XCTAssertEqual([UInt8](XboxReport.encode(busy)), bytes("01 00000000ffffffff ff03 0000 02 01 08 01"))
+        XCTAssertEqual([UInt8](XboxReport.encode(busy, map: .standard)), bytes("01 00000000ffffffff ff03 0000 02 01 08 01"))
     }
 
     /// The descriptor tells macOS how long a report is, so the two must agree.
@@ -526,7 +519,7 @@ final class XboxReportTests: XCTestCase {
             index += 1 + length
         }
         XCTAssertEqual(depth, 0)
-        XCTAssertEqual(inputBits / 8 + 1, XboxReport.encode(state()).count)
+        XCTAssertEqual(inputBits / 8 + 1, XboxReport.encode(state(), map: .standard).count)
         XCTAssertEqual(outputBits / 8 + 1, Self.rumbleReport.count)
     }
 
@@ -540,7 +533,7 @@ final class XboxReportTests: XCTestCase {
         let lightOnly = try XCTUnwrap(XboxReport.decodeRumble(Data(bytes("03 01 00 00 64 32 0a 00 00"))))
         XCTAssertEqual(lightOnly.rumble, Rumble(low: 0, high: 0.5), "motors outside the mask stay still")
         XCTAssertEqual(lightOnly.duration, 0.1, accuracy: 0.001)
-        XCTAssertNil(XboxReport.decodeRumble(XboxReport.encode(state())))
+        XCTAssertNil(XboxReport.decodeRumble(XboxReport.encode(state(), map: .standard)))
     }
 }
 
@@ -646,6 +639,21 @@ final class KeyboardOutputTests: XCTestCase {
             }
         }
         XCTAssertEqual(events.map { $0.getIntegerValueField(.mouseEventClickState) }, [1, 1, 2, 2])
+    }
+
+    /// macOS has to see Command on the key itself, not only shortly before it.
+    func testACombinationArrivesAsOne() throws {
+        var map = KeyMap.standard
+        map.buttons["home"] = "shift+command+f12"
+        output = try KeyboardOutput(map)
+        let events = try events(of: [.keyDown, .keyUp, .flagsChanged]) {
+            output.update(state(.home))
+            output.update(state())
+        }
+        let both: CGEventFlags = [.maskShift, .maskCommand]
+        XCTAssertEqual(events.map(\.type), [.flagsChanged, .flagsChanged, .keyDown, .keyUp, .flagsChanged, .flagsChanged])
+        XCTAssertEqual(events.map { $0.flags.contains(both) }, [false, true, true, true, false, false])
+        XCTAssertEqual(events.last?.flags.isDisjoint(with: both), true, "nothing is left held")
     }
 
     func testStickScrollsInMouseMode() throws {

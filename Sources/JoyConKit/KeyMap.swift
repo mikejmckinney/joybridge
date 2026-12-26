@@ -92,15 +92,12 @@ public struct KeyMap: Codable, Equatable, Sendable {
     public static let keyGroups = [
         ["leftmouse", "rightmouse", "middlemouse"],
         ["return", "space", "escape", "tab", "delete", "up", "down", "left", "right"],
+        ["home", "end", "pageup", "pagedown", "forwarddelete"],
         ["shift", "control", "option", "command", "rightshift", "rightcontrol", "rightoption", "rightcommand"],
         "abcdefghijklmnopqrstuvwxyz".map(String.init),
         "1234567890-=[];',./\\`".map(String.init),
         (1...12).map { "f\($0)" },
     ]
-
-    func stick(_ side: Side) -> Stick {
-        side == .left ? leftStick : rightStick
-    }
 
     /// For the log.
     public var gyroSummary: String {
@@ -211,7 +208,7 @@ public struct KeyMapError: LocalizedError, Equatable {
 public struct InputMapper {
     private struct Direction {
         let side: Side
-        let input: HostInput
+        let inputs: [HostInput]
         let tilt: (SIMD2<Float>) -> Float
     }
 
@@ -219,7 +216,7 @@ public struct InputMapper {
     /// Lower than `pressTilt`, so a stick resting near the edge doesn't chatter.
     private static let releaseTilt: Float = 0.3
 
-    private let keys: [Buttons: HostInput]
+    private let keys: [Buttons: [HostInput]]
     private let directions: [Direction]
     private let isMouseModeOn: Bool
     private let isGyroOn: Bool
@@ -230,7 +227,7 @@ public struct InputMapper {
     private var surfaces: Set<Side> = []
     /// What each held button does, settled when it went down. Otherwise lifting
     /// a Joy-Con off the desk would turn a held right click into a left one.
-    private var actions: [Buttons: HostInput?] = [:]
+    private var actions: [Buttons: [HostInput]] = [:]
     private var held: Set<HostInput> = []
 
     /// - Parameters:
@@ -238,15 +235,15 @@ public struct InputMapper {
     ///   - gyroAiming: lets turning the right Joy-Con move the pointer.
     public init(_ map: KeyMap, mouseMode: Bool = false, gyroAiming: Bool = false) throws {
         keys = try Dictionary(uniqueKeysWithValues: map.buttons.map {
-            (try knownButton(named: $0), try hostInput(named: $1))
+            (try knownButton(named: $0), try hostInputs(named: $1))
         })
         directions = try Side.allCases.flatMap { side in
-            let stick = map.stick(side)
+            let stick = map[stick: side]
             let tilts: [(String?, (SIMD2<Float>) -> Float)] = [
                 (stick.up, { $0.y }), (stick.down, { -$0.y }), (stick.left, { -$0.x }), (stick.right, { $0.x }),
             ]
             return try tilts.compactMap { key, tilt in
-                try key.map { Direction(side: side, input: try hostInput(named: $0), tilt: tilt) }
+                try key.map { Direction(side: side, inputs: try hostInputs(named: $0), tilt: tilt) }
             }
         }
         gyroButton = try map.gyroHold()
@@ -274,7 +271,9 @@ public struct InputMapper {
         return Side.allCases.lazy.compactMap { clicks($0)[button] }.first
     }
 
-    /// The presses and releases that take the host from the last state to this one.
+    /// The presses and releases that take the host from the last state to this
+    /// one, in the order a hand would make them: Command goes down before C and
+    /// up after it.
     public mutating func update(_ state: GamepadState) -> [HostInputChange] {
         surfaces = isMouseModeOn ? state.surfaces(after: surfaces) : []
         pointer.update(
@@ -282,25 +281,25 @@ public struct InputMapper {
             isAiming: isGyroOn && !surfaces.contains(.right) && state.buttons.contains(gyroButton)
         )
 
-        var clicks: [Buttons: HostInput] = [:]
+        var clicks: [Buttons: [HostInput]] = [:]
         for side in surfaces {
-            for (button, click) in Self.clicks(side) { clicks[button] = .mouse(click) }
+            for (button, click) in Self.clicks(side) { clicks[button] = [.mouse(click)] }
         }
-        var newActions: [Buttons: HostInput?] = [:]
+        var newActions: [Buttons: [HostInput]] = [:]
         for button in buttonNames.values where state.buttons.contains(button) {
-            newActions[button] = .some(actions[button] ?? (clicks[button] ?? keys[button]))
+            newActions[button] = actions[button] ?? clicks[button] ?? keys[button] ?? []
         }
         actions = newActions
-        var wanted = Set(actions.values.compactMap { $0 })
+        var wanted = Set(actions.values.joined())
         for direction in directions where !surfaces.contains(direction.side) {
-            let threshold = held.contains(direction.input) ? Self.releaseTilt : Self.pressTilt
-            if direction.tilt(state.stick(direction.side)) >= threshold { wanted.insert(direction.input) }
+            let threshold = held.isSuperset(of: direction.inputs) ? Self.releaseTilt : Self.pressTilt
+            if direction.tilt(state.stick(direction.side)) >= threshold { wanted.formUnion(direction.inputs) }
         }
 
-        let released = held.subtracting(wanted).map { HostInputChange(input: $0, isDown: false) }
-        let added = wanted.subtracting(held).map { HostInputChange(input: $0, isDown: true) }
+        let released = held.subtracting(wanted), added = wanted.subtracting(held)
         held = wanted
-        return released + added
+        return (released.filter { !$0.isModifier } + released.filter(\.isModifier)).map { HostInputChange(input: $0, isDown: false) }
+            + (added.filter(\.isModifier) + added.filter { !$0.isModifier }).map { HostInputChange(input: $0, isDown: true) }
     }
 
     public mutating func releaseAll() -> [HostInputChange] {
@@ -333,6 +332,12 @@ private func knownButton(named name: String) throws -> Buttons {
     return button
 }
 
+/// The keys of one name, or of a combination such as "command+c".
+private func hostInputs(named names: String) throws -> [HostInput] {
+    let parts = KeyMap.parts(of: names)
+    return try (parts.isEmpty ? [names] : parts).map(hostInput)
+}
+
 private func hostInput(named name: String) throws -> HostInput {
     guard let input = hostInputNames[name] else {
         throw KeyMapError(errorDescription: "There is no key named \"\(name)\". "
@@ -353,7 +358,7 @@ private let buttonNames: [String: Buttons] = [
 
 /// Key codes from Carbon's `HIToolbox/Events.h`. They name positions on a US
 /// keyboard, whatever layout is active.
-private let hostInputNames: [String: HostInput] = {
+let hostInputNames: [String: HostInput] = {
     let keys: [String: UInt16] = [
         "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9,
         "b": 11, "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17, "o": 31, "u": 32,
@@ -364,6 +369,7 @@ private let hostInputNames: [String: HostInput] = {
         "command": 55, "shift": 56, "option": 58, "control": 59,
         "rightcommand": 54, "rightshift": 60, "rightoption": 61, "rightcontrol": 62,
         "left": 123, "right": 124, "down": 125, "up": 126,
+        "home": 115, "end": 119, "pageup": 116, "pagedown": 121, "forwarddelete": 117,
         "f1": 122, "f2": 120, "f3": 99, "f4": 118, "f5": 96, "f6": 97,
         "f7": 98, "f8": 100, "f9": 101, "f10": 109, "f11": 103, "f12": 111,
     ]

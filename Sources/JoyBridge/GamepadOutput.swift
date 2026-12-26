@@ -16,6 +16,8 @@ final class GamepadOutput: Output {
     private let requests: RequestHandler
     private let reports: AsyncStream<Data>.Continuation
     private var nextMove: Timer?
+    /// Which gamepad button each Joy-Con button presses.
+    var map: GamepadMap
     /// Aims with the right stick when set.
     var gyro: GyroStick?
     /// Measures the game when set, instead of passing input on.
@@ -34,7 +36,7 @@ final class GamepadOutput: Output {
     ///   - onRumble: called on the main queue when a game wants the controller
     ///     to shake.
     init(
-        name: String = "Joy-Con 2 (JoyBridge)", gyro: GyroStick?,
+        name: String = "Joy-Con 2 (JoyBridge)", map: GamepadMap, gyro: GyroStick?,
         onRumble: @escaping (Rumble, TimeInterval) -> Void
     ) throws {
         let properties = HIDVirtualDevice.Properties(
@@ -47,6 +49,7 @@ final class GamepadOutput: Output {
         )
         guard let device = HIDVirtualDevice(properties: properties) else { throw GamepadNotAllowed() }
         self.device = device
+        self.map = map
         self.gyro = gyro
         requests = RequestHandler(onRumble: onRumble)
 
@@ -68,13 +71,13 @@ final class GamepadOutput: Output {
         nextMove?.invalidate()
         nextMove = nil
         let now = ProcessInfo.processInfo.systemUptime
-        if let (report, progress) = match?.update(state, now: now) {
-            reports.yield(report)
+        if let (seen, rightStick, progress) = match?.update(state, now: now) {
+            reports.yield(XboxReport.encode(seen, map: map, rightStick: rightStick))
             if progress != .running, progress != .step { match = nil }
             return onMatch(progress)
         }
         let rightStick = gyro?.rightStick(state, now: now)
-        reports.yield(XboxReport.encode(state, rightStick: rightStick))
+        reports.yield(XboxReport.encode(state, map: map, rightStick: rightStick))
         guard let end = gyro?.movesUntil else { return }
         // The next report normally gets here first and cancels this.
         let timer = Timer(timeInterval: max(0, end - now), repeats: false) { [weak self] _ in self?.update(state) }
@@ -93,11 +96,19 @@ final class GamepadOutput: Output {
 final class TwoPlayerOutput: Output {
     private let left, right: GamepadOutput
 
+    var map: GamepadMap {
+        didSet {
+            left.map = map
+            right.map = map
+        }
+    }
+
     /// The left one comes first, because games number players in that order.
-    init(onRumble: @escaping (Side, Rumble, TimeInterval) -> Void) throws {
-        left = try GamepadOutput(name: "Left Joy-Con 2 (JoyBridge)", gyro: nil) { onRumble(.left, $0, $1) }
+    init(map: GamepadMap, onRumble: @escaping (Side, Rumble, TimeInterval) -> Void) throws {
+        self.map = map
+        left = try GamepadOutput(name: "Left Joy-Con 2 (JoyBridge)", map: map, gyro: nil) { onRumble(.left, $0, $1) }
         do {
-            right = try GamepadOutput(name: "Right Joy-Con 2 (JoyBridge)", gyro: nil) { onRumble(.right, $0, $1) }
+            right = try GamepadOutput(name: "Right Joy-Con 2 (JoyBridge)", map: map, gyro: nil) { onRumble(.right, $0, $1) }
         } catch {
             left.stop()
             throw error

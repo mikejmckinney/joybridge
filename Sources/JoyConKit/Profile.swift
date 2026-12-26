@@ -13,9 +13,13 @@ public struct Profile: Codable, Equatable, Sendable {
     public var isMouseModeOn: Bool
     public var isGyroOn: Bool
     public var keyMap: KeyMap
+    /// For both Joy-Cons as one gamepad.
+    public var gamepad = GamepadMap.standard
+    /// For one gamepad each.
+    public var twoGamepads = GamepadMap.sideways
 
     private enum CodingKeys: String, CodingKey {
-        case name, output, keyMap
+        case name, output, keyMap, gamepad, twoGamepads
         case isMouseModeOn = "mouseMode"
         case isGyroOn = "gyroAiming"
     }
@@ -26,6 +30,20 @@ public struct Profile: Codable, Equatable, Sendable {
         self.isMouseModeOn = isMouseModeOn
         self.isGyroOn = isGyroOn
         self.keyMap = keyMap
+    }
+}
+
+extension Profile {
+    public init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        name = try fields.decode(String.self, forKey: .name)
+        output = try fields.decode(OutputKind.self, forKey: .output)
+        isMouseModeOn = try fields.decode(Bool.self, forKey: .isMouseModeOn)
+        isGyroOn = try fields.decode(Bool.self, forKey: .isGyroOn)
+        keyMap = try fields.decode(KeyMap.self, forKey: .keyMap)
+        // JoyBridge 0.1.7 didn't have these two.
+        gamepad = try fields.decodeIfPresent(GamepadMap.self, forKey: .gamepad) ?? .standard
+        twoGamepads = try fields.decodeIfPresent(GamepadMap.self, forKey: .twoGamepads) ?? .sideways
     }
 }
 

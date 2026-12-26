@@ -5,19 +5,31 @@ import SwiftUI
 struct TwoPlayersView: View {
     @ObservedObject var bridge: Bridge
     @ObservedObject var monitor: InputMonitor
+    @State private var editing: EditTarget?
+    @State private var selected: String?
 
     var body: some View {
-        VStack(spacing: 14) {
-            Text("Hold each Joy-Con with SL and SR on top. The labels are what games get, on an Xbox controller.")
+        VStack(spacing: 12) {
+            Text("Hold each Joy-Con with SL and SR on top.")
                 .font(.system(size: 14))
                 .foregroundStyle(Theme.muted)
+                .frame(maxWidth: .infinity)
+                .frame(height: 28)
+                .overlay(alignment: .leading) {
+                    ChangeButton(selected: $selected, editing: $editing, bridge: bridge, monitor: monitor)
+                        .padding(.leading, 28)
+                }
             HStack(spacing: 0) {
-                PlayerPanel(side: .left, bridge: bridge, monitor: monitor)
+                panel(.left)
                 Theme.line.frame(width: 1)
-                PlayerPanel(side: .right, bridge: bridge, monitor: monitor)
+                panel(.right)
             }
         }
-        .padding(.vertical, 20)
+        .padding(.vertical, 16)
+    }
+
+    private func panel(_ side: Side) -> some View {
+        PlayerPanel(side: side, bridge: bridge, monitor: monitor, editing: $editing, selected: selected)
     }
 }
 
@@ -25,6 +37,8 @@ private struct PlayerPanel: View {
     let side: Side
     @ObservedObject var bridge: Bridge
     @ObservedObject var monitor: InputMonitor
+    @Binding var editing: EditTarget?
+    let selected: String?
 
     private static let scale: CGFloat = 0.62
     private static let stage = CGSize(width: 490, height: 236)
@@ -96,13 +110,25 @@ private struct PlayerPanel: View {
             }
             ForEach(diamond, id: \.name) { name, label in
                 let spot = place(name, in: Self.stage)
-                KeyChip(text: bridge.actionLabel(for: name), isLit: monitor.pressed.contains(name), color: accent)
+                key(name, size: CGSize(width: 34, height: 27), color: accent)
                     .position(x: spot.x + label.width, y: spot.y + label.height)
             }
         }
         .frame(width: Self.stage.width, height: Self.stage.height)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(diamond.map { "\(fullButtonLabel($0.name)) is \(bridge.actionLabel(for: $0.name))" }.joined(separator: ", "))
+    }
+
+    /// What a button does. Clicking it changes that.
+    private func key(_ name: String, size: CGSize, color: Color? = nil) -> some View {
+        let isLit = monitor.pressed.contains(name)
+        return Button { editing = .button(name) } label: {
+            KeyFace(text: bridge.actionLabel(for: name), isLit: isLit, isSelected: selected == name, color: color)
+                .frame(width: size.width, height: size.height)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .editor(for: .button(name), editing: $editing, bridge: bridge, monitor: monitor, edge: .bottom)
+        .accessibilityLabel(fullButtonLabel(name))
+        .accessibilityValue("\(bridge.actionLabel(for: name))\(isLit ? ", pressed" : "")")
     }
 
     /// Where a button is once the drawing is turned.
@@ -115,43 +141,29 @@ private struct PlayerPanel: View {
 
     private var table: some View {
         VStack(spacing: 0) {
-            row([(isLit: monitor.tilted.contains(side), "Stick", bridge.actionLabel(for: side.stick, isStickMove: true))])
+            row([(monitor.tilted.contains(side), "Stick")]) {
+                Text(bridge.actionLabel(for: side.stick, isStickMove: true))
+                    .foregroundStyle(monitor.tilted.contains(side) ? Theme.mint : Theme.text)
+            }
             ForEach(rows, id: \.self) { names in
                 Rule()
-                row(names.map { (monitor.pressed.contains($0), buttonLabel($0), bridge.actionLabel(for: $0)) })
+                row(names.map { (monitor.pressed.contains($0), buttonLabel($0)) }) {
+                    ForEach(names, id: \.self) { key($0, size: CGSize(width: 72, height: 25)) }
+                }
             }
         }
     }
 
-    private func row(_ controls: [(isLit: Bool, input: String, output: String)]) -> some View {
+    private func row(_ controls: [(isLit: Bool, name: String)], @ViewBuilder actions: () -> some View) -> some View {
         HStack(spacing: 5) {
-            ForEach(controls, id: \.input) { control in
-                if control.input != controls[0].input { Text("/").foregroundStyle(Theme.muted) }
-                Text(control.input).fontWeight(.semibold).foregroundStyle(control.isLit ? Theme.mint : accent)
+            ForEach(controls, id: \.name) { control in
+                if control.name != controls[0].name { Text("/").foregroundStyle(Theme.muted) }
+                Text(control.name).fontWeight(.semibold).foregroundStyle(control.isLit ? Theme.mint : accent)
             }
             Spacer()
-            ForEach(controls, id: \.input) { control in
-                if control.input != controls[0].input { Text("/").foregroundStyle(Theme.muted) }
-                Text(control.output).foregroundStyle(control.isLit ? Theme.mint : Theme.text)
-            }
+            actions()
         }
         .font(.system(size: 14))
-        .frame(height: 33)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-private struct KeyChip: View {
-    let text: String
-    let isLit: Bool
-    let color: Color
-
-    var body: some View {
-        Text(text)
-            .font(.system(size: 14, weight: .bold))
-            .foregroundStyle(isLit ? Theme.ink : color)
-            .frame(width: 32, height: 27)
-            .background(isLit ? AnyShapeStyle(Theme.lit) : AnyShapeStyle(Color(hex: 0x182634)), in: .rect(cornerRadius: 7))
-            .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(isLit ? Theme.mint : color, lineWidth: 1.2) }
+        .frame(height: 35)
     }
 }

@@ -32,9 +32,9 @@ struct PointerView: View {
                 Text("These apply with Keyboard & Mouse as the output.").foregroundStyle(Theme.muted)
             }
             Heading(title: "Stick")
-            SliderRow(
-                title: "Pointer speed", unit: "pt/s", value: bridge.number(\.mouseSpeed),
-                range: KeyMap.mouseSpeeds, step: 50
+            NumberRow(
+                title: "Pointer speed", unit: "pt/s", path: \.mouseSpeed, range: KeyMap.mouseSpeeds, step: 50,
+                bridge: bridge
             )
             Rule()
             Heading(title: "Mouse mode", isOn: Binding(get: { bridge.isMouseModeOn }, set: bridge.setMouseMode))
@@ -42,13 +42,13 @@ struct PointerView: View {
                 .font(.system(size: 13))
                 .foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
-            SliderRow(
-                title: "Sensitivity", unit: "×", value: bridge.number(\.sensorSpeed),
-                range: KeyMap.sensorSpeeds, step: 0.05
+            NumberRow(
+                title: "Sensitivity", unit: "×", path: \.sensorSpeed, range: KeyMap.sensorSpeeds, step: 0.05,
+                bridge: bridge
             )
-            SliderRow(
-                title: "Scrolling speed", unit: "pt/s", value: bridge.number(\.scrollSpeed),
-                range: KeyMap.scrollSpeeds, step: 50
+            NumberRow(
+                title: "Scrolling speed", unit: "pt/s", path: \.scrollSpeed, range: KeyMap.scrollSpeeds, step: 50,
+                bridge: bridge
             )
             VStack(spacing: 0) {
                 ForEach([

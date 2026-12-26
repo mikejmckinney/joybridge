@@ -22,6 +22,9 @@ final class Bridge: ObservableObject {
     private var gate: InputGate
     private var state = GamepadState()
     private var held = HeldInput()
+    private var history = History()
+    /// While a key is recorded, what the Joy-Cons press would be taken for it.
+    private var isRecording = false
     /// Joy-Cons with a question on screen, so a shaky connection asks once.
     private var asking: Set<UUID> = []
     private var output: Output?
@@ -71,10 +74,21 @@ final class Bridge: ObservableObject {
     private func pass(on state: GamepadState) {
         self.state = state
         monitor.show(state)
-        if !isPaused { output?.update(held.remove(from: state)) }
+        if !isPaused, !isRecording { output?.update(held.remove(from: state)) }
     }
 
     var keyMap: KeyMap { profiles.active.keyMap }
+    /// The buttons of the gamepad in use, or of one gamepad for both.
+    var gamepadMap: GamepadMap {
+        outputKind == .twoGamepads ? profiles.active.twoGamepads : profiles.active.gamepad
+    }
+    var standardGamepadMap: GamepadMap { outputKind == .twoGamepads ? .sideways : .standard }
+
+    /// The Joy-Con buttons that share a gamepad with this one.
+    func gamepadMates(of name: String) -> [String] {
+        let sides = outputKind == .twoGamepads ? Side.allCases.filter { KeyMap.buttons(on: $0).contains(name) } : Side.allCases
+        return sides.flatMap(KeyMap.buttons(on:)).filter { $0 != name }
+    }
     var isMouseModeOn: Bool { profiles.active.isMouseModeOn }
     var isGyroOn: Bool { profiles.active.isGyroOn }
     /// Only a build that may create gamepads can use them.
@@ -136,14 +150,58 @@ final class Bridge: ObservableObject {
         startOutput()
     }
 
-    func choose(_ kind: OutputKind) { change { $0.active.output = kind } }
-    func setMouseMode(_ isOn: Bool) { change { $0.active.isMouseModeOn = isOn } }
-    func setGyro(_ isOn: Bool) { change { $0.active.isGyroOn = isOn } }
-    func use(_ map: KeyMap) { change { $0.active.keyMap = map.withinLimits() } }
+    /// Lets go of everything until the key is recorded.
+    func setRecording(_ isOn: Bool) {
+        guard isOn != isRecording else { return }
+        isRecording = isOn
+        if isOn { output?.update(GamepadState()) } else { held = HeldInput(state) }
+    }
+
+    func choose(_ kind: OutputKind) { change("Output") { $0.active.output = kind } }
+    func setMouseMode(_ isOn: Bool) { change("Mouse mode") { $0.active.isMouseModeOn = isOn } }
+    func setGyro(_ isOn: Bool) { change("Gyro aiming") { $0.active.isGyroOn = isOn } }
+    func use(_ map: KeyMap, change name: String) { change(name) { $0.active.keyMap = map.withinLimits() } }
+    func use(_ map: GamepadMap, change name: String) {
+        let path: WritableKeyPath<Profile, GamepadMap> = outputKind == .twoGamepads ? \.twoGamepads : \.gamepad
+        change(name) { $0.active[keyPath: path] = map }
+    }
+
+    /// Everything of the profile in use but its name and output.
+    func restoreDefaults() {
+        change("Restore defaults") {
+            $0.active.keyMap = .standard
+            $0.active.gamepad = .standard
+            $0.active.twoGamepads = .sideways
+        }
+    }
+
+    /// Switching isn't a change to undo.
+    func chooseProfile(_ name: String) {
+        profiles.choose(name)
+        apply()
+    }
 
     /// Changes the profiles, saves them and applies the one in use.
-    func change(_ edit: (inout ProfileList) -> Void) {
-        edit(&profiles)
+    /// - Parameter name: what was changed, for Undo.
+    func change(_ name: String, _ edit: (inout ProfileList) -> Void) {
+        var changed = profiles
+        edit(&changed)
+        guard changed != profiles else { return }
+        history.add(name, before: profiles, now: ProcessInfo.processInfo.systemUptime)
+        profiles = changed
+        apply()
+    }
+
+    /// What Undo would take back.
+    var lastChange: String? { history.last }
+
+    func undo() {
+        guard let before = history.undo() else { return }
+        profiles = before
+        apply()
+    }
+
+    private func apply() {
         fileProblem = nil
         do {
             try file.save(profiles)
@@ -174,7 +232,7 @@ final class Bridge: ObservableObject {
         alert.informativeText = """
             This makes the view turn as far as you turn the Joy-Con. After Start, go back to the game:
 
-            1. \(map.gyroButton.isEmpty ? "Press A." : "Hold \(map.gyroButton.uppercased()) until the end, and press A.")
+            1. \(map.gyroButton.isEmpty ? "Press A." : "Hold \(fullButtonLabel(map.gyroButton)) until the end, and press A.")
             2. The view creeps to the right. Press A as soon as you see it move.
             3. The view spins. Press A each time the same object passes the middle, four times in all.
 
@@ -196,7 +254,7 @@ final class Bridge: ObservableObject {
         case .stopped: Log.write("gyro: matching stopped")
         case .done(let map):
             Log.write("gyro: matched, \(map.gyroSummary)")
-            use(map)
+            use(map, change: "Match gyro to game")
             central.play(.full, for: 0.8)
         }
     }
@@ -285,9 +343,13 @@ final class Bridge: ObservableObject {
         // Games would take a new gamepad for the old one being unplugged.
         if outputKind == .gamepad, let gamepad = output as? GamepadOutput {
             gamepad.gyro = gyro
+            gamepad.map = gamepadMap
             return
         }
-        if outputKind == .twoGamepads, output is TwoPlayerOutput { return }
+        if outputKind == .twoGamepads, let gamepads = output as? TwoPlayerOutput {
+            gamepads.map = gamepadMap
+            return
+        }
         if !isPaused, outputKind == .keyboard, let keyboard = output as? KeyboardOutput,
            (try? keyboard.use(keyMap, mouseMode: isMouseModeOn, gyroAiming: isGyroOn)) != nil { return }
         output?.stop()
@@ -302,9 +364,9 @@ final class Bridge: ObservableObject {
         case .keyboard:
             attempt { try KeyboardOutput(keyMap, mouseMode: isMouseModeOn, gyroAiming: isGyroOn) }
         case .gamepad:
-            attempt { try GamepadOutput(gyro: gyro) { [weak self] in self?.shake(Side.allCases, $0, for: $1) } }
+            attempt { try GamepadOutput(map: gamepadMap, gyro: gyro) { [weak self] in self?.shake(Side.allCases, $0, for: $1) } }
         case .twoGamepads:
-            attempt { try TwoPlayerOutput { [weak self] in self?.shake([$0], $1, for: $2) } }
+            attempt { try TwoPlayerOutput(map: gamepadMap) { [weak self] in self?.shake([$0], $1, for: $2) } }
         }
     }
 

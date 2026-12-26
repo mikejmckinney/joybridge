@@ -52,7 +52,7 @@ struct PointerMotion {
             let stick = state.stick(side)
             if surfaces.contains(side) {
                 scrollVelocity += curve(stick) * map.scrollSpeed
-            } else if map.stick(side).mouse == true {
+            } else if map[stick: side].mouse == true {
                 stickVelocity += SIMD2(1, -1) * curve(stick) * map.mouseSpeed
             }
             followSensor(state.input(side)?.mouse, side: side, isOnSurface: surfaces.contains(side))
