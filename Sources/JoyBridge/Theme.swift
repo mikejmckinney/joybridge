@@ -1,20 +1,39 @@
 import JoyConKit
 import SwiftUI
 
+/// Every color of the window but those of the Joy-Cons, which look the same in
+/// light and dark.
 enum Theme {
-    static let text = Color(hex: 0xF4F7FB)
-    static let muted = Color(hex: 0xB8C7D5)
-    static let line = Color(hex: 0x485867)
-    static let bar = Color(hex: 0x131A22)
+    static let text = Color(light: 0x17212B, dark: 0xF4F7FB)
+    static let muted = Color(light: 0x4F5E6C, dark: 0xB8C7D5)
+    static let line = Color(light: 0xC2CCD6, dark: 0x485867)
+    static let bar = Color(light: 0xF6F8FA, dark: 0x131A22)
+    /// Behind the left half of a page.
+    static let panel = Color(light: 0xDFE7EE, dark: 0x203040).opacity(0.75)
+    static let chosen = Color(light: 0xD3DCE5, dark: 0x414B58)
+    static let edge = Color(light: 0xAEBAC6, dark: 0x5B6775)
+    /// Marks on a dial, and the lines to a button. They show on the background
+    /// and on a dark Joy-Con.
+    static let mark = Color(light: 0x748392, dark: 0x7A8A99)
+    static let leader = Color(light: 0x748392, dark: 0xB8C7D5)
+    static let dial = Color(light: 0xF6F8FA, dark: 0x131E28)
+    /// On something lit.
     static let ink = Color(hex: 0x111A22)
     /// Marks what is pressed, and nothing else that could be taken for it.
-    static let mint = Color(hex: 0x82F4C9)
-    static let warning = Color(hex: 0xFFB45E)
-    static let cap = LinearGradient(colors: [Color(hex: 0x36424F), Color(hex: 0x25303F)], startPoint: .top, endPoint: .bottom)
+    static let mint = Color(light: 0x0E8F69, dark: glow)
+    static let mintText = Color(light: 0x08714F, dark: glow)
+    /// The same on a Joy-Con.
+    static let glow: UInt32 = 0x82F4C9
+    static let warning = Color(light: 0x9A4B00, dark: 0xFFB45E)
+    static let danger = Color(light: 0xB3261E, dark: 0xFF8D7E)
+    static let cap = LinearGradient(
+        colors: [Color(light: 0xFFFFFF, dark: 0x36424F), Color(light: 0xECF0F4, dark: 0x25303F)],
+        startPoint: .top, endPoint: .bottom
+    )
     static let lit = LinearGradient(colors: [Color(hex: 0xB6FFE0), Color(hex: 0x58DCB1)], startPoint: .top, endPoint: .bottom)
     static let background = RadialGradient(
-        colors: [Color(hex: 0x273645), Color(hex: 0x101720)], center: UnitPoint(x: 0.5, y: 0.41),
-        startRadius: 0, endRadius: 720
+        colors: [Color(light: 0xFAFBFC, dark: 0x273645), Color(light: 0xDCE4EB, dark: 0x101720)],
+        center: UnitPoint(x: 0.5, y: 0.41), startRadius: 0, endRadius: 720
     )
 
     /// The launch colors, until a Joy-Con says what its own are.
@@ -22,9 +41,10 @@ enum Theme {
         colors[side].map { Color($0.accent) } ?? Color(hex: side == .left ? 0x35C9E8 : 0xFF7F5C)
     }
 
-    /// Bright enough to read on the dark background, whatever the color is.
+    /// Far enough from the background to read, whatever the color is.
     static func accentText(_ side: Side, _ colors: [Side: JoyConColors]) -> Color {
-        accent(side, colors).mix(with: .white, by: 0.25)
+        let accent = accent(side, colors)
+        return Color(light: accent.mix(with: .black, by: 0.5), dark: accent.mix(with: .white, by: 0.25))
     }
 }
 
@@ -33,6 +53,16 @@ extension Color {
         self.init(
             red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255
         )
+    }
+
+    init(light: UInt32, dark: UInt32) {
+        self.init(light: Color(hex: light), dark: Color(hex: dark))
+    }
+
+    init(light: Color, dark: Color) {
+        self.init(nsColor: NSColor(name: nil) { appearance in
+            NSColor(appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light)
+        })
     }
 
     init(_ color: JoyConColors.RGB) {
@@ -51,9 +81,9 @@ struct KeyCap: ButtonStyle {
             .background(isLit ? Theme.lit : Theme.cap, in: .rect(cornerRadius: radius))
             .overlay {
                 RoundedRectangle(cornerRadius: radius)
-                    .strokeBorder(isLit ? Theme.mint : Color(hex: 0x5B6775), lineWidth: 1)
+                    .strokeBorder(isLit ? Theme.mint : Theme.edge, lineWidth: 1)
             }
-            .brightness(configuration.isPressed ? 0.08 : 0)
+            .opacity(configuration.isPressed ? 0.75 : 1)
             .contentShape(.rect)
     }
 }

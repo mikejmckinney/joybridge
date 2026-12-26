@@ -23,8 +23,6 @@ extension View {
             arrowEdge: edge
         ) {
             BindingEditor(target: target, bridge: bridge, monitor: monitor) { editing.wrappedValue = nil }
-                // It doesn't get this from the window.
-                .preferredColorScheme(.dark)
         }
     }
 }
@@ -54,7 +52,7 @@ private struct BindingEditor: View {
                         .labelStyle(.titleAndIcon)
                         .font(.system(size: 12, weight: .semibold))
                         .imageScale(.small)
-                        .foregroundStyle(Theme.mint)
+                        .foregroundStyle(Theme.mintText)
                 }
             }
             if let clash {

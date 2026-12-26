@@ -110,7 +110,7 @@ struct PreviewLayout<Preview: View, Settings: View>: View {
                 preview.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(width: 610)
-            .background(Color(hex: 0x203040).opacity(0.75))
+            .background(Theme.panel)
             Theme.line.frame(width: 1)
             VStack(alignment: .leading, spacing: 18) { settings }
                 .padding(28)

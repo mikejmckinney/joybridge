@@ -18,11 +18,12 @@ struct GeneralView: View {
             .padding(.vertical, 26)
             .frame(width: 550, alignment: .topLeading)
             .frame(maxHeight: .infinity)
-            .background(Color(hex: 0x203040).opacity(0.75))
+            .background(Theme.panel)
             Theme.line.frame(width: 1)
             VStack(alignment: .leading, spacing: 15) {
-                Heading(title: "Startup")
+                Heading(title: "App")
                 LoginToggle()
+                AppearancePicker()
                 if GamepadOutput.isEntitled {
                     Rule()
                     homeButton
@@ -47,7 +48,7 @@ struct GeneralView: View {
             HStack(spacing: 16) {
                 JoyConDrawing(
                     side: side, colors: bridge.colors[side], accent: Theme.accent(side, bridge.colors), lights: 0,
-                    pressed: [], motion: MotionMonitor(), scale: 0.115, showsTrigger: false
+                    pressed: [], motion: MotionMonitor(), scale: 0.115
                 )
                 VStack(alignment: .leading, spacing: 4) {
                     Text(side.name).fontWeight(.semibold)
@@ -68,7 +69,7 @@ struct GeneralView: View {
             """)
         Button("Forget Joy-Cons…") { isAskingToForget = true }
             .buttonStyle(.link)
-            .foregroundStyle(bridge.hasApprovedJoyCons ? Color(hex: 0xFF8D7E) : Theme.muted)
+            .foregroundStyle(bridge.hasApprovedJoyCons ? Theme.danger : Theme.muted)
             .disabled(!bridge.hasApprovedJoyCons)
             .confirmationDialog("Forget the Joy-Cons you allowed?", isPresented: $isAskingToForget) {
                 Button("Forget", role: .destructive, action: bridge.forgetJoyCons)
@@ -104,7 +105,7 @@ struct GeneralView: View {
             if isAllowed {
                 Label("Allowed", systemImage: "checkmark.circle.fill")
                     .symbolRenderingMode(.palette)
-                    .foregroundStyle(Theme.ink, Theme.mint)
+                    .foregroundStyle(Theme.bar, Theme.mint)
                     .labelStyle(AllowedLabel())
             } else {
                 Button(action: page.open) { Text("Open Settings…").capLabel() }.buttonStyle(KeyCap())

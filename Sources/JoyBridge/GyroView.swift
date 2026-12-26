@@ -120,7 +120,7 @@ private struct DialFace: View {
                 let reach = radius * share - 1
                 context.stroke(
                     Path(ellipseIn: CGRect(x: center.x - reach, y: center.y - reach, width: 2 * reach, height: 2 * reach)),
-                    with: .color(share == 1 ? Color(hex: 0x7A8A99) : Theme.line), lineWidth: 1
+                    with: .color(share == 1 ? Theme.mark : Theme.line), lineWidth: 1
                 )
             }
             for step in 0..<72 {
@@ -131,7 +131,7 @@ private struct DialFace: View {
                     CGPoint(x: center.x + cos(angle) * $0, y: center.y + sin(angle) * $0)
                 })
                 context.stroke(
-                    tick, with: .color(isMain ? Theme.text : Color(hex: 0x7A8A99)), lineWidth: isMain ? 2 : 1
+                    tick, with: .color(isMain ? Theme.text : Theme.mark), lineWidth: isMain ? 2 : 1
                 )
             }
             var cross = Path()

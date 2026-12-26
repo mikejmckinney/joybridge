@@ -20,7 +20,7 @@ struct KeyFace: View {
             .background(isLit ? Theme.lit : Theme.cap, in: .rect(cornerRadius: 6))
             .overlay {
                 RoundedRectangle(cornerRadius: 6)
-                    .strokeBorder(isLit ? Theme.mint : color ?? Color(hex: 0x5B6775), lineWidth: 1)
+                    .strokeBorder(isLit ? Theme.mint : color ?? Theme.edge, lineWidth: 1)
             }
             .overlay { if isSelected { SelectionRing(radius: 6) } }
     }

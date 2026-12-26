@@ -92,7 +92,7 @@ private struct StickDial: View {
             func circle(_ point: CGPoint, _ radius: CGFloat) -> Path {
                 Path(ellipseIn: CGRect(x: point.x - radius, y: point.y - radius, width: 2 * radius, height: 2 * radius))
             }
-            context.fill(circle(center, radius), with: .color(Color(hex: 0x131E28)))
+            context.fill(circle(center, radius), with: .color(Theme.dial))
             var cross = Path()
             cross.addLines([CGPoint(x: center.x - radius, y: center.y), CGPoint(x: center.x + radius, y: center.y)])
             cross.move(to: CGPoint(x: center.x, y: center.y - radius))
@@ -104,7 +104,7 @@ private struct StickDial: View {
                 context.fill(zone, with: .color(Theme.mint.opacity(0.12)))
                 context.stroke(zone, with: .color(Theme.mint.opacity(0.7)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
             }
-            context.stroke(circle(center, radius), with: .color(Color(hex: 0x6D7D8D)), lineWidth: 1.5)
+            context.stroke(circle(center, radius), with: .color(Theme.mark), lineWidth: 1.5)
             guard let position else { return }
             let tip = CGPoint(
                 x: center.x + CGFloat(position.x) * radius, y: center.y - CGFloat(position.y) * radius
@@ -113,7 +113,7 @@ private struct StickDial: View {
             line.addLines([center, tip])
             context.stroke(line, with: .color(color), lineWidth: 2)
             context.fill(circle(tip, 9), with: .color(color))
-            context.stroke(circle(tip, 9), with: .color(.white), lineWidth: 1)
+            context.stroke(circle(tip, 9), with: .color(Theme.text), lineWidth: 1)
         }
         .frame(width: 2 * radius + 20, height: 2 * radius + 20)
         .accessibilityHidden(true)
