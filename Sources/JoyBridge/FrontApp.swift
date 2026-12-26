@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 /// Reports which app comes to the front.
 final class FrontApp {

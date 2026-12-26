@@ -1,5 +1,6 @@
 import JoyConKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The apps of the profile in use, and its file.
 struct ProfileSettings: View {
