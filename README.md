@@ -9,7 +9,7 @@ Nintendo's own Bluetooth protocol.
 The Joy-Cons act as a keyboard and mouse. A build signed with a permission from
 Apple can present them as a gamepad (see [Gamepad output](#gamepad-output)).
 
-<img src="docs/controls.png" width="825" alt="The JoyBridge window: both Joy-Cons with a line from every button to what it does. The pressed ones are green, and the bottom line says what they send.">
+<img src="docs/controls.webp" width="825" alt="The JoyBridge window: both Joy-Cons with a line from every button to what it does. The pressed ones are green, and the bottom line says what they send.">
 
 **Status:** on 25 and 26 December 2026 a pair of Joy-Cons connected to a MacBook
 Pro. They worked as a mouse, as a gamepad with rumble, as two gamepads, and aimed
@@ -52,7 +52,7 @@ from that list and add it again.
 The menu has what changes often. **Open JoyBridge…** opens the window, which has
 the rest.
 
-<img src="docs/menu.png" width="390" alt="The JoyBridge menu: the status of each Joy-Con, the profile, what the Joy-Cons act as, Gyro Aiming, Pause, Open JoyBridge and Quit.">
+<img src="docs/menu.webp" width="390" alt="The JoyBridge menu: the status of each Joy-Con, the profile, what the Joy-Cons act as, Gyro Aiming, Pause, Open JoyBridge and Quit.">
 
 - **Controls** shows the Joy-Cons in their own colors, the buttons as you press
   them and what each one does. Click a button to change it. **Sensors** shows the
@@ -120,7 +120,7 @@ Home, Capture, C, SL and SR do nothing until you give them a key.
 Click it under **Controls**. To find it by pressing it, pause first (a gamepad
 doesn't need that), press it on the Joy-Con and click **Change…** at the top left.
 
-<img src="docs/editor.png" width="560" alt="The editor of one button: Record Key, four keys to hold with it, and every key it can press.">
+<img src="docs/editor.webp" width="560" alt="The editor of one button: Record Key, four keys to hold with it, and every key it can press.">
 
 - **Record Key** takes the next key or combination you type, such as ⌘C. macOS
   keeps some for itself, such as ⌘Tab. For those, turn on the ⌘ in the editor and
@@ -164,7 +164,7 @@ choose another button under **Gyro**, and turn on **Invert up and down** there.
 **Smoothing** steadies slow turns and makes them lag a little. Quick turns stay
 direct.
 
-<img src="docs/gyro.png" width="660" alt="The Gyro page: an aim preview on the left, and on the right the button to hold and the speeds for games.">
+<img src="docs/gyro.webp" width="660" alt="The Gyro page: an aim preview on the left, and on the right the button to hold and the speeds for games.">
 
 ### Match the gyro to a game
 
@@ -196,7 +196,7 @@ gamepad of its own. Hold it sideways with SL and SR on top. This needs the
 | View | Capture | C |
 | Xbox | | Home |
 
-<img src="docs/two-players.png" width="660" alt="Two players: each Joy-Con sideways, with the Xbox button of each of its own.">
+<img src="docs/two-players.webp" width="660" alt="Two players: each Joy-Con sideways, with the Xbox button of each of its own.">
 
 **Swap Players**, in the window and the menu, gives each player the other Joy-Con
 with its lights and rumble. Games keep both players. Each game shakes only the
@@ -308,6 +308,9 @@ Accessibility.
 - *The view or pointer drifts with nobody touching the stick:* open **Sensors**
   under **Controls** and raise that stick's **Dead zone** until its dot rests inside
   the ring.
+
+  <img src="docs/sensors.webp" width="560" alt="The sensors of both Joy-Cons: a dial for each stick with its dead zone as a dashed ring, a slider for it, the turning speed and the mouse sensor.">
+
 - *Home opens Games on the Mac instead of the game's menu:* macOS takes that
   button first. Under **General**, choose **Open Game Controller Settings…**. On
   macOS 27, click the controller and add the game or browser to
