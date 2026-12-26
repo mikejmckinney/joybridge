@@ -36,6 +36,8 @@ struct TwoPlayersView: View {
             .padding(.horizontal, 28)
         }
         .padding(.vertical, 16)
+        // An open editor belongs to the profile it was opened for.
+        .onChange(of: bridge.profiles.active.name) { editing = nil }
     }
 
     private func panel(_ side: Side) -> some View {

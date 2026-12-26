@@ -69,8 +69,19 @@ shows every press. A gamepad stays connected while paused, so games don't lose i
 
 A profile keeps its own output, buttons, speeds, Mouse Mode and Gyro Aiming. Make
 one per game with **Profile > New Profile…** in the window. It starts as a copy
-of the one in use. Switch in the window or the menu. **Restore Defaults…** under
-**General** resets the one in use.
+of the one in use. Switch in the window or the menu.
+
+<img src="docs/general.webp" width="660" alt="The General page: both Joy-Cons, low battery notifications and permissions on the left, and the profile with its apps, Export, Import and Restore Defaults on the right.">
+
+**General** has the rest for the profile in use:
+
+- **Add App** makes the profile come on whenever that app comes to the front. An
+  app belongs to one profile. Other apps leave the profile as it is, so a game
+  keeps its gamepad while you look something up. A game that runs in a browser
+  needs the browser added.
+- **Export…** and **Import…** move a profile to another Mac or person as a file.
+  An imported one gets a new name if its own is taken.
+- **Restore Defaults…** resets its buttons, speeds and gyro settings.
 
 Profiles are kept in `~/Library/Application Support/JoyBridge/profiles.json`,
 which JoyBridge reads when it starts. Version 0.1.6 and earlier used
@@ -304,7 +315,9 @@ Accessibility.
   rate, and asking it for a faster one made no difference. A game streamed from
   the internet adds its own delay, so compare with a gamepad test page.
 - *The battery shows volts too:* the Joy-Con hasn't given its own battery level,
-  so the percentage is a rough guess from the voltage. The log says why.
+  so the percentage is a rough guess from the voltage. The log says why. **Low
+  battery notifications** under **General** come at 20% and 10%, and only from the
+  Joy-Con's own level.
 - *The view or pointer drifts with nobody touching the stick:* open **Sensors**
   under **Controls** and raise that stick's **Dead zone** until its dot rests inside
   the ring.

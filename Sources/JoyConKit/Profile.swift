@@ -21,6 +21,9 @@ public struct Profile: Codable, Equatable, Sendable {
     public var isSwapped = false
     /// Who holds which Joy-Con with a gamepad each, player 1 first.
     public var players: [Side] { isSwapped ? [.right, .left] : [.left, .right] }
+    /// The apps that bring this profile with them, by bundle ID, or by path for
+    /// a program without one. No two profiles share an app.
+    public internal(set) var apps: [String] = []
 
     /// Whether what shakes right now is still in the right hand and as strong
     /// as it should be after a change from `old`.
@@ -29,7 +32,7 @@ public struct Profile: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case name, output, keyMap, gamepad, twoGamepads
+        case name, output, keyMap, gamepad, twoGamepads, apps
         case isSwapped = "playersSwapped"
         case isMouseModeOn = "mouseMode"
         case isGyroOn = "gyroAiming"
@@ -52,10 +55,24 @@ extension Profile {
         isMouseModeOn = try fields.decode(Bool.self, forKey: .isMouseModeOn)
         isGyroOn = try fields.decode(Bool.self, forKey: .isGyroOn)
         keyMap = try fields.decode(KeyMap.self, forKey: .keyMap)
-        // JoyBridge 0.1.7 didn't have these.
+        // Older versions didn't have these.
         gamepad = try fields.decodeIfPresent(GamepadMap.self, forKey: .gamepad) ?? .standard
         twoGamepads = try fields.decodeIfPresent(GamepadMap.self, forKey: .twoGamepads) ?? .sideways
         isSwapped = try fields.decodeIfPresent(Bool.self, forKey: .isSwapped) ?? false
+        apps = try fields.decodeIfPresent([String].self, forKey: .apps) ?? []
+    }
+
+    /// Reads one exported profile. Unlike the user's own file, which reports a
+    /// wrong name once it is used, this doesn't let one in.
+    public static func load(from data: Data) throws -> Profile {
+        var profile = try decodeSettings(Profile.self, from: data)
+        profile.keyMap = profile.keyMap.withinLimits()
+        try profile.keyMap.checkNames()
+        return profile
+    }
+
+    public func json() throws -> Data {
+        try encodeSettings(self)
     }
 }
 
@@ -88,12 +105,50 @@ public struct ProfileList: Codable, Equatable, Sendable {
         if names.contains(name) { current = name }
     }
 
+    /// Changes one profile as if it were in use, and leaves the one in use alone.
+    /// A question about a profile can still be open when an app brings another.
+    public mutating func edit(_ name: String, _ change: (inout ProfileList) -> Void) {
+        guard names.contains(name) else { return }
+        let used = active.name
+        current = name
+        change(&self)
+        if used != name { choose(used) }
+    }
+
     /// Copies the profile in use and switches to the copy.
     public mutating func addCopy(named name: String) {
         var copy = active
-        copy.name = freeName(name)
-        profiles.append(copy)
-        current = copy.name
+        copy.name = name
+        add(copy)
+    }
+
+    /// Adds a profile and switches to it. An app that another one has stays there.
+    public mutating func add(_ profile: Profile) {
+        var profile = profile
+        profile.name = freeName(profile.name)
+        profile.apps = unusedApps(in: profile)
+        profiles.append(profile)
+        current = profile.name
+    }
+
+    /// The profile that an app brings with it, if any.
+    public func name(for app: String) -> String? {
+        profiles.first { $0.apps.contains(app) }?.name
+    }
+
+    /// Gives an app to the profile in use, and takes it from any other.
+    public mutating func add(app: String) {
+        remove(app: app)
+        profiles[activeIndex].apps.append(app)
+    }
+
+    public mutating func remove(app: String) {
+        for index in profiles.indices { profiles[index].apps.removeAll { $0 == app } }
+    }
+
+    private func unusedApps(in profile: Profile) -> [String] {
+        var seen = Set(profiles.flatMap(\.apps))
+        return profile.apps.filter { seen.insert($0).inserted }
     }
 
     public mutating func renameActive(to name: String) {
@@ -124,6 +179,7 @@ public struct ProfileList: Codable, Equatable, Sendable {
         for var profile in stored.profiles {
             profile.name = list.freeName(profile.name)
             profile.keyMap = profile.keyMap.withinLimits()
+            profile.apps = list.unusedApps(in: profile)
             list.profiles.append(profile)
         }
         if !list.names.contains(list.current) { list.current = list.profiles.first?.name ?? first.name }

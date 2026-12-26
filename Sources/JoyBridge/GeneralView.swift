@@ -4,23 +4,23 @@ import SwiftUI
 
 struct GeneralView: View {
     @ObservedObject var bridge: Bridge
-    @State private var isAskingToReset = false
     @State private var isAskingToForget = false
 
     var body: some View {
         HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 15) {
                 controllers
                 Rule()
                 permissions
                 Spacer(minLength: 0)
             }
-            .padding(32)
+            .padding(.horizontal, 32)
+            .padding(.vertical, 26)
             .frame(width: 550, alignment: .topLeading)
             .frame(maxHeight: .infinity)
             .background(Color(hex: 0x203040).opacity(0.75))
             Theme.line.frame(width: 1)
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 15) {
                 Heading(title: "Startup")
                 LoginToggle()
                 if GamepadOutput.isEntitled {
@@ -28,10 +28,13 @@ struct GeneralView: View {
                     homeButton
                 }
                 Rule()
+                ProfileSettings(bridge: bridge)
+                Rule()
                 maintenance
                 Spacer(minLength: 0)
             }
-            .padding(32)
+            .padding(.horizontal, 32)
+            .padding(.vertical, 26)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(Theme.bar.opacity(0.7))
         }
@@ -54,6 +57,7 @@ struct GeneralView: View {
                 if case .connected(_, let battery, _) = bridge.links[side] { BatteryLabel(battery: battery) }
             }
         }
+        LowBatteryToggle(lowBattery: bridge.lowBattery, isGuessing: isGuessingBattery)
         Button(action: bridge.rememberThisMac) { Text("Reconnect Without SYNC…").capLabel() }
             .buttonStyle(KeyCap())
             .disabled(!bridge.isConnected)
@@ -71,6 +75,11 @@ struct GeneralView: View {
             } message: {
                 Text("JoyBridge disconnects them and asks again before one can control your Mac. Profiles stay.")
             }
+    }
+
+    /// Whether a connected Joy-Con keeps its battery level to itself.
+    private var isGuessingBattery: Bool {
+        bridge.links.values.contains { if case .connected(_, let battery, _) = $0 { battery.isEstimate } else { false } }
     }
 
     private func state(of side: Side) -> String {
@@ -122,22 +131,16 @@ struct GeneralView: View {
     }
 
     @ViewBuilder private var maintenance: some View {
-        Heading(title: "Maintenance")
+        HStack(alignment: .firstTextBaseline) {
+            Heading(title: "Maintenance")
+            Text(bridge.version).font(.system(size: 13)).foregroundStyle(Theme.muted)
+        }
         HStack(spacing: 10) {
             if let updater = bridge.updater {
                 Button(action: updater.check) { Text("Check for Updates…").capLabel() }.buttonStyle(KeyCap())
             }
             Button(action: bridge.showLog) { Text("Show Log").capLabel() }.buttonStyle(KeyCap())
-            Button { isAskingToReset = true } label: { Text("Restore Defaults…").capLabel() }.buttonStyle(KeyCap())
-                .confirmationDialog(
-                    "Restore the defaults of “\(bridge.profiles.active.name)”?", isPresented: $isAskingToReset
-                ) {
-                    Button("Restore Defaults", role: .destructive) { bridge.restoreDefaults() }
-                } message: {
-                    Text("Its buttons, speeds and gyro settings go back to how they started. Other profiles stay.")
-                }
         }
-        Text(bridge.version).font(.system(size: 13)).foregroundStyle(Theme.muted)
     }
 
     private func note(_ text: String) -> some View {
@@ -150,6 +153,40 @@ private struct AllowedLabel: LabelStyle {
         HStack(spacing: 7) {
             configuration.icon
             configuration.title.foregroundStyle(Theme.muted)
+        }
+    }
+}
+
+private struct LowBatteryToggle: View {
+    @ObservedObject var lowBattery: LowBattery
+    let isGuessing: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Low battery notifications")
+                Spacer()
+                Toggle("Low battery notifications", isOn: Binding(get: { lowBattery.isOn }, set: lowBattery.turn))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .labelsHidden()
+            }
+            if lowBattery.isRefused {
+                HStack {
+                    Text("macOS doesn't allow them.").foregroundStyle(Theme.warning)
+                    Button("Open Notification Settings…", action: SettingsPage.notifications.open).buttonStyle(.link)
+                }
+                .font(.system(size: 13))
+            } else if lowBattery.isOn, isGuessing {
+                Text("A connected Joy-Con hasn't sent its battery level yet. JoyBridge doesn't warn from a guess.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .onAppear(perform: lowBattery.refresh)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            lowBattery.refresh()
         }
     }
 }
