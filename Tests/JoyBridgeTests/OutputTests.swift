@@ -192,17 +192,17 @@ final class JoyConReadingTests: XCTestCase {
             from: .left
         )
         let left = try XCTUnwrap(state.reading(.left))
-        XCTAssertEqual(left.pressed, ["zl", "leftSL"])
+        XCTAssertEqual(state.pressed, ["zl", "leftSL"])
         XCTAssertEqual(left.stick, SIMD2(-1, 0.5))
         XCTAssertEqual(left.turning, 5)
-        XCTAssertTrue(left.isOnSurface)
         XCTAssertNil(state.reading(.right), "the other one isn't connected")
+        XCTAssertEqual(state.surfaces(after: []), [.left])
         state.apply(
             JoyConInput(buttons: .a, stick: .zero, batteryVolts: 4, mouse: MouseSample(x: 0, y: 0, distance: 3000)),
             from: .right
         )
-        XCTAssertEqual(state.reading(.right)?.pressed, ["a"])
-        XCTAssertEqual(state.reading(.right)?.isOnSurface, false)
+        XCTAssertEqual(state.pressed, ["zl", "leftSL", "a"])
+        XCTAssertEqual(state.surfaces(after: [.left, .right]), [.left])
     }
 }
 
@@ -478,6 +478,28 @@ final class InputGateTests: XCTestCase {
 }
 
 final class XboxReportTests: XCTestCase {
+    /// The window tells people what games get, so its labels have to be true.
+    func testEveryLabelledButtonReachesTheGame() {
+        let idle = XboxReport.encode(GamepadState())
+        for side in Side.allCases {
+            for name in KeyMap.buttons(on: side) {
+                guard let button = KeyMap.button(named: name) else { return XCTFail(name) }
+                var state = GamepadState()
+                state.apply(JoyConInput(buttons: button, stick: .zero, batteryVolts: 4), from: side)
+                XCTAssertEqual(
+                    XboxReport.encode(state) != idle, XboxReport.label(for: name, isSideways: false) != nil, name
+                )
+                XCTAssertEqual(
+                    XboxReport.encode(state.sideways(side)) != idle,
+                    XboxReport.label(for: name, isSideways: true) != nil, "\(name) sideways"
+                )
+            }
+        }
+        XCTAssertEqual(XboxReport.label(for: "b", isSideways: false), "A")
+        XCTAssertEqual(XboxReport.label(for: "b", isSideways: true), "X")
+        XCTAssertEqual(XboxReport.label(for: "right", isSideways: true), "Y")
+    }
+
     func testLayout() {
         XCTAssertEqual([UInt8](XboxReport.encode(state())), bytes("01 ff7fff7fff7fff7f 0000 0000 00 00 00 00"))
         let busy = state([.b, .zl, .up, .right, .plus, .capture], left: SIMD2(-1, 1), right: SIMD2(1, -1))

@@ -37,6 +37,11 @@ final class KeyboardOutput: Output {
         if mapper.isPointerActive, pointerTimer == nil { startPointerTimer() }
     }
 
+    /// Switches to other settings without letting go of anything.
+    func use(_ map: KeyMap, mouseMode: Bool, gyroAiming: Bool) throws {
+        try mapper.use(map, mouseMode: mouseMode, gyroAiming: gyroAiming)
+    }
+
     func stop() {
         mapper.releaseAll().forEach(post)
         stopPointerTimer()

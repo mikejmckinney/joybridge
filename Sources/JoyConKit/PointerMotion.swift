@@ -20,7 +20,7 @@ struct PointerMotion {
 
     private static let longestMove: Float = 30000
 
-    private let map: KeyMap
+    var map: KeyMap
     private var stickVelocity = SIMD2<Float>.zero
     private var scrollVelocity = SIMD2<Float>.zero
     private var gyroVelocity = SIMD2<Float>.zero

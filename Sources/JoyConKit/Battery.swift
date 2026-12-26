@@ -20,13 +20,17 @@ public struct Battery: Equatable, Sendable {
         if reading <= 9 { level = reading }
     }
 
-    /// Without the gauge this is a guess from the voltage, which it then shows.
+    /// To the nearest ten. Without the gauge this is a guess from the voltage.
     /// The line starts at 2.95 V, where switch2-controllers-linux puts empty.
-    public var summary: String? {
-        if let level { return "about \((level + 1) * 10)%" }
+    public var percent: Int? {
+        if let level { return (level + 1) * 10 }
         guard volts > 0 else { return nil }
         let share = (volts - 2.95) / (4.2 - 2.95)
-        let tenths = min(max(Int((share * 10).rounded()), 1), 10)
-        return "about \(tenths * 10)% (\(String(format: "%.2f", volts)) V)"
+        return min(max(Int((share * 10).rounded()), 1), 10) * 10
+    }
+
+    /// Shows the voltage too when the percentage is only a guess.
+    public var summary: String? {
+        percent.map { "about \($0)%" + (level == nil ? " (\(String(format: "%.2f", volts)) V)" : "") }
     }
 }

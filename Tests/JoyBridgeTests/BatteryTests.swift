@@ -21,6 +21,7 @@ final class BatteryTests: XCTestCase {
         ] {
             battery.update(volts: volts)
             XCTAssertEqual(battery.summary, summary)
+            XCTAssertEqual(battery.summary?.contains("about \(battery.percent ?? 0)%"), true)
         }
     }
 

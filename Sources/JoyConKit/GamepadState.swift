@@ -51,7 +51,7 @@ public struct MouseSample: Equatable, Sendable {
 /// user, x is right, y is forward and z is up.
 public struct JoyConInput: Equatable, Sendable {
     public internal(set) var buttons: Buttons
-    public let stick: SIMD2<Float>
+    public internal(set) var stick: SIMD2<Float>
     public let batteryVolts: Double
     var mouse: MouseSample?
     /// Multiples of gravity. At rest it points up.
@@ -118,6 +118,16 @@ public struct GamepadState: Equatable, Sendable {
         var state = self
         state.left?.buttons.formIntersection(buttons)
         state.right?.buttons.formIntersection(buttons)
+        return state
+    }
+
+    /// The same state with these buttons let go and these sticks centered.
+    func releasing(_ buttons: Buttons, sticks: Set<Side>) -> GamepadState {
+        var state = self
+        state.left?.buttons.subtract(buttons)
+        state.right?.buttons.subtract(buttons)
+        if sticks.contains(.left) { state.left?.stick = .zero }
+        if sticks.contains(.right) { state.right?.stick = .zero }
         return state
     }
 

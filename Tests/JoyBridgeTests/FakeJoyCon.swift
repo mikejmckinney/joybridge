@@ -20,11 +20,16 @@ final class FakeJoyCon {
         """
     static let gyroCalibration = "0201010410780000 4000000040300100 360ad8416bb31fbcbb4b52bc707fce3a"
         + String(repeating: "ff", count: 48)
+    /// Made up, in the layout of memory_layout.md in the same repository.
+    static let identity = "0201010410780000 4000000000300100 0100"
+        + String(repeating: "41", count: 16) + "7e056620 010601 323130 a0a0a0 ff5f53 323232"
+        + String(repeating: "ff", count: 27)
     static let noUserCalibration = "0201010410780000 4000000040c01f00" + String(repeating: "ff", count: 64)
 
     private(set) var received: [[UInt8]] = []
     var isSilent = false
     var userCalibration = FakeJoyCon.noUserCalibration
+    var identity = FakeJoyCon.identity
     private let session: JoyConSession
 
     init(_ session: JoyConSession) {
@@ -44,6 +49,7 @@ final class FakeJoyCon {
             switch command[12...13] {
             case [0x80, 0x30]: bytes(Self.factoryCalibration)
             case [0x40, 0x30]: bytes(Self.gyroCalibration)
+            case [0x00, 0x30]: bytes(identity)
             default: bytes(userCalibration)
             }
         case (0x0C, 0x02): bytes("0c01010210780000 00000000")

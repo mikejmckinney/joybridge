@@ -18,12 +18,46 @@ final class SessionTests: XCTestCase {
             "0291010400080000 407e000080300100",
             "0291010400080000 407e000040c01f00",
             "0291010400080000 407e000040300100",
+            "0291010400080000 407e000000300100",
             "0c91010200040000 37000000",
             "0a91010800140000 01ffffffffffffffff350046 0000000000000000",
             "0c91010400040000 37000000",
             "0991010700080000 0100000000000000",
             "0a91010200040000 03000000",
         ].map(bytes))
+    }
+
+    func testReadsTheColorsItWasMadeIn() throws {
+        let session = session()
+        let joyCon = FakeJoyCon(session)
+        session.start()
+        let colors = try XCTUnwrap(session.colors)
+        XCTAssertEqual(colors.body, .init(red: 0x32, green: 0x31, blue: 0x30))
+        XCTAssertEqual(colors.accent, .init(red: 0xFF, green: 0x5F, blue: 0x53))
+        _ = joyCon
+    }
+
+    func testStartsWithoutColors() {
+        let session = session()
+        let joyCon = FakeJoyCon(session)
+        joyCon.identity = "0201010410780000 4000000000300100" + String(repeating: "ff", count: 64)
+        session.start()
+        XCTAssertTrue(session.isReady)
+        XCTAssertNil(session.colors)
+    }
+
+    func testLightsFollowThePlayer() {
+        let session = session()
+        let joyCon = FakeJoyCon(session)
+        session.lights = 0b1100
+        XCTAssertEqual(joyCon.received, [], "nothing to say before it is connected")
+        session.start()
+        XCTAssertTrue(joyCon.received.contains(Command.setPlayerLEDs(0b1100).bytes))
+        session.lights = 0b0001
+        XCTAssertEqual(joyCon.received.last, Command.setPlayerLEDs(0b0001).bytes)
+        let count = joyCon.received.count
+        session.lights = 0b0001
+        XCTAssertEqual(joyCon.received.count, count)
     }
 
     func testStickUsesTheJoyConsOwnCalibration() throws {

@@ -15,6 +15,24 @@ public enum XboxReport {
         (.capture, 16, 0x01),
     ]
 
+    private static let names: [Buttons: String] = [
+        .b: "A", .a: "B", .y: "X", .x: "Y", .l: "LB", .r: "RB", .zl: "LT", .zr: "RT",
+        .minus: "View", .plus: "Menu", .home: "Xbox", .capture: "Share",
+        .leftStick: "LS", .rightStick: "RS",
+        .up: "D-pad ↑", .down: "D-pad ↓", .left: "D-pad ←", .right: "D-pad →",
+    ]
+
+    /// What an Xbox controller calls the button that a Joy-Con button acts as.
+    /// Nil when games never see it.
+    /// - Parameters:
+    ///   - name: as in the key map.
+    ///   - isSideways: whether each Joy-Con is a gamepad of its own.
+    public static func label(for name: String, isSideways: Bool) -> String? {
+        guard let button = KeyMap.button(named: name) else { return nil }
+        guard isSideways else { return names[button] }
+        return GamepadState.sidewaysButtons[button].flatMap { names[$0] }
+    }
+
     /// - Parameter rightStick: replaces the one in `state`.
     public static func encode(_ state: GamepadState, rightStick: SIMD2<Float>? = nil) -> Data {
         let rightStick = rightStick ?? state.rightStick

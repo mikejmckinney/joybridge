@@ -15,7 +15,7 @@ public struct HostInputChange: Equatable, Sendable {
     public let isDown: Bool
 }
 
-/// The user's key map, as stored in `keymap.json`.
+/// What the buttons and sticks do, and how fast the pointer moves.
 public struct KeyMap: Codable, Equatable, Sendable {
     public struct Stick: Codable, Equatable, Sendable {
         public var up, down, left, right: String?
@@ -82,6 +82,8 @@ public struct KeyMap: Codable, Equatable, Sendable {
         return names.filter { buttonNames[$0].map(Buttons.on(side).contains) == true }
     }
 
+    static func button(named name: String) -> Buttons? { buttonNames[name] }
+
     static func names(of buttons: Buttons) -> Set<String> {
         Set(buttonNames.filter { buttons.contains($0.value) }.keys)
     }
@@ -139,19 +141,11 @@ public struct KeyMap: Codable, Equatable, Sendable {
     }
 
     public static func load(from data: Data) throws -> KeyMap {
-        do {
-            return try JSONDecoder().decode(KeyMap.self, from: data).withinLimits()
-        } catch let DecodingError.dataCorrupted(context), let DecodingError.typeMismatch(_, context),
-                let DecodingError.keyNotFound(_, context), let DecodingError.valueNotFound(_, context) {
-            let path = context.codingPath.map(\.stringValue).joined(separator: ".")
-            throw KeyMapError(errorDescription: "keymap.json: \(path.isEmpty ? "" : "\(path): ")\(context.debugDescription)")
-        }
+        try decodeSettings(KeyMap.self, from: data).withinLimits()
     }
 
     public func json() throws -> Data {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return try encoder.encode(self)
+        try encodeSettings(self)
     }
 }
 
@@ -224,10 +218,6 @@ public struct InputMapper {
     private static let pressTilt: Float = 0.4
     /// Lower than `pressTilt`, so a stick resting near the edge doesn't chatter.
     private static let releaseTilt: Float = 0.3
-    /// A Joy-Con becomes a mouse closer than the first distance and stops
-    /// being one beyond the second.
-    static let touchDistance: UInt16 = 256
-    private static let liftDistance: UInt16 = 1000
 
     private let keys: [Buttons: HostInput]
     private let directions: [Direction]
@@ -265,9 +255,28 @@ public struct InputMapper {
         pointer = PointerMotion(map)
     }
 
+    /// Switches to other settings. A held button keeps doing what it did until
+    /// it is let go, so a slider can be dragged with the Joy-Con it changes.
+    public mutating func use(_ map: KeyMap, mouseMode: Bool, gyroAiming: Bool) throws {
+        var next = try InputMapper(map, mouseMode: mouseMode, gyroAiming: gyroAiming)
+        next.surfaces = surfaces
+        next.actions = actions
+        next.held = held
+        next.pointer = pointer
+        next.pointer.map = map
+        self = next
+    }
+
+    /// What a button does while its Joy-Con lies on a surface, or nil for the
+    /// ones that keep their key.
+    public static func surfaceClick(for name: String) -> MouseButton? {
+        guard let button = buttonNames[name] else { return nil }
+        return Side.allCases.lazy.compactMap { clicks($0)[button] }.first
+    }
+
     /// The presses and releases that take the host from the last state to this one.
     public mutating func update(_ state: GamepadState) -> [HostInputChange] {
-        surfaces = isMouseModeOn ? Set(Side.allCases.filter { isOnSurface(state.input($0)?.mouse, side: $0) }) : []
+        surfaces = isMouseModeOn ? state.surfaces(after: surfaces) : []
         pointer.update(
             state, surfaces: surfaces,
             isAiming: isGyroOn && !surfaces.contains(.right) && state.buttons.contains(gyroButton)
@@ -306,11 +315,6 @@ public struct InputMapper {
         pointer.advance(by: Float(elapsed))
     }
 
-    private func isOnSurface(_ sample: MouseSample?, side: Side) -> Bool {
-        guard let sample, sample.distance > 0 else { return false }
-        return sample.distance < (surfaces.contains(side) ? Self.liftDistance : Self.touchDistance)
-    }
-
     /// The buttons under the fingers when a Joy-Con lies on its side, as on a
     /// Switch 2.
     private static func clicks(_ side: Side) -> [Buttons: MouseButton] {
@@ -323,7 +327,7 @@ public struct InputMapper {
 
 private func button(named name: String) throws -> Buttons {
     guard let button = buttonNames[name] else {
-        throw KeyMapError(errorDescription: "keymap.json: there is no button named \"\(name)\". "
+        throw KeyMapError(errorDescription: "There is no button named \"\(name)\". "
             + "Buttons are \(buttonNames.keys.sorted().joined(separator: ", ")).")
     }
     return button
@@ -331,7 +335,7 @@ private func button(named name: String) throws -> Buttons {
 
 private func hostInput(named name: String) throws -> HostInput {
     guard let input = hostInputNames[name] else {
-        throw KeyMapError(errorDescription: "keymap.json: there is no key named \"\(name)\". "
+        throw KeyMapError(errorDescription: "There is no key named \"\(name)\". "
             + "Use a letter, digit or punctuation key, or one of "
             + "\(hostInputNames.keys.filter { $0.count > 1 }.sorted().joined(separator: ", ")).")
     }
