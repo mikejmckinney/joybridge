@@ -172,23 +172,32 @@ private struct LowBatteryToggle: View {
                     .controlSize(.small)
                     .labelsHidden()
             }
-            if lowBattery.isRefused {
-                HStack {
-                    Text("macOS doesn't allow them.").foregroundStyle(Theme.warning)
-                    Button("Open Notification Settings…", action: SettingsPage.notifications.open).buttonStyle(.link)
-                }
-                .font(.system(size: 13))
-            } else if lowBattery.isOn, isGuessing {
-                Text("JoyBridge can only guess how full a connected Joy-Con is, and doesn't warn from a guess.")
-                    .font(.system(size: 13))
-                    .foregroundStyle(Theme.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            if lowBattery.isOn { note.font(.system(size: 13)) }
         }
         .onAppear(perform: lowBattery.refresh)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             lowBattery.refresh()
         }
+    }
+
+    @ViewBuilder private var note: some View {
+        switch lowBattery.permission {
+        case .refused:
+            HStack {
+                Text("macOS doesn't allow them.").foregroundStyle(Theme.warning)
+                Button("Open Notification Settings…", action: SettingsPage.notifications.open).buttonStyle(.link)
+            }
+        case .asking:
+            text("macOS asks for permission in the top right corner. Point at the question, then choose Options > Allow.")
+        case .unknown, .allowed:
+            if isGuessing {
+                text("JoyBridge can only guess how full a connected Joy-Con is, and doesn't warn from a guess.")
+            }
+        }
+    }
+
+    private func text(_ text: String) -> some View {
+        Text(text).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
     }
 }
 

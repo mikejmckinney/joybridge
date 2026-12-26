@@ -13,11 +13,12 @@ public struct BatteryWatch {
 
     /// - Returns: the percentage to tell, or nil when there is nothing new. A
     ///   guess on another controller's scale never counts.
-    public mutating func warning(for joyCon: UUID, _ battery: Battery) -> Int? {
+    /// - Parameter canTell: without it nothing counts as told.
+    public mutating func warning(for joyCon: UUID, _ battery: Battery, canTell: Bool) -> Int? {
         guard battery.source != .guess else { return nil }
         let percent = battery.percent
         if percent >= Self.charged { told[joyCon] = nil }
-        guard percent <= Self.low, percent < told[joyCon] ?? .max else { return nil }
+        guard canTell, percent <= Self.low, percent < told[joyCon] ?? .max else { return nil }
         told[joyCon] = percent
         return percent
     }

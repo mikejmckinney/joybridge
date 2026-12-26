@@ -12,7 +12,9 @@ struct ProfileSettings: View {
 
     var body: some View {
         Heading(title: "Profile “\(shortProfileName(profile.name))”")
-        Text("It comes on whenever one of these apps comes to the front. Other apps leave the profile as it is.")
+        Text(profile.apps.isEmpty
+            ? "Add the apps or games this profile is for. JoyBridge then switches to it whenever one of them comes to the front."
+            : "It comes on whenever one of these apps comes to the front. Other apps leave the profile as it is.")
             .font(.system(size: 13))
             .foregroundStyle(Theme.muted)
             .fixedSize(horizontal: false, vertical: true)
