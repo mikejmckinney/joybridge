@@ -213,6 +213,9 @@ final class KeyMapLimitTests: XCTestCase {
         ("gyroStickSpeed", \.gyroStickSpeed, KeyMap.gyroStickSpeeds),
         ("gyroStickStart", \.gyroStickStart, KeyMap.gyroStickStarts),
         ("gyroStickFullTurn", \.gyroStickFullTurn, KeyMap.gyroStickFullTurns),
+        ("gyroSmoothing", \.gyroSmoothing, KeyMap.gyroSmoothings),
+        ("leftDeadZone", \.leftDeadZone, KeyMap.deadZones), ("rightDeadZone", \.rightDeadZone, KeyMap.deadZones),
+        ("rumbleStrength", \.rumbleStrength, KeyMap.rumbleStrengths),
     ]
 
     func testNumbersOutsideTheirRangeArePulledIn() throws {

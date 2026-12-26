@@ -47,6 +47,12 @@ struct GyroView: View {
             }
         }
         .font(.system(size: 14))
+        NumberRow(
+            title: "Smoothing", unit: "%", path: \.gyroSmoothing, range: KeyMap.gyroSmoothings, step: 5, scale: 100,
+            bridge: bridge
+        )
+        .help("Steadies slow turns, and makes them lag a little. Quick turns stay direct.")
+        SwitchRow(title: "Invert up and down", path: \.invertGyro, bridge: bridge)
         Rule()
         if bridge.outputKind == .keyboard {
             Heading(title: "Pointer")

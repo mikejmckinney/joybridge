@@ -15,6 +15,7 @@ final class MovementPreview: ObservableObject {
     private let returnsToMiddle: Bool
     private var limit = CGSize.zero
     private var mapper: InputMapper?
+    private var map = KeyMap.standard
     private var timer: Timer?
     private var movedAt: TimeInterval = 0
     private var activeAt: TimeInterval = 0
@@ -26,13 +27,14 @@ final class MovementPreview: ObservableObject {
     /// - Parameter limit: how far from the middle the mark may go.
     func use(_ map: KeyMap, mouseMode: Bool, gyroAiming: Bool, limit: CGSize) {
         self.limit = limit
+        self.map = map
         if (try? mapper?.use(map, mouseMode: mouseMode, gyroAiming: gyroAiming)) == nil {
             mapper = try? InputMapper(map, mouseMode: mouseMode, gyroAiming: gyroAiming)
         }
     }
 
     func update(_ state: GamepadState) {
-        _ = mapper?.update(state)
+        _ = mapper?.update(map.withoutDeadZones(state))
         guard mapper?.isPointerActive == true, timer == nil else { return }
         movedAt = ProcessInfo.processInfo.systemUptime
         activeAt = movedAt
@@ -115,6 +117,26 @@ struct PreviewLayout<Preview: View, Settings: View>: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .background(Theme.bar.opacity(0.7))
         }
+    }
+}
+
+/// One switch of the key map.
+struct SwitchRow: View {
+    let title: String
+    let path: WritableKeyPath<KeyMap, Bool>
+    @ObservedObject var bridge: Bridge
+
+    var body: some View {
+        Toggle(isOn: Binding(get: { bridge.keyMap[keyPath: path] }, set: { isOn in
+            var map = bridge.keyMap
+            map[keyPath: path] = isOn
+            bridge.use(map, change: title)
+        })) {
+            Text(title).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .toggleStyle(.switch)
+        .controlSize(.small)
+        .font(.system(size: 14))
     }
 }
 

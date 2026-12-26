@@ -17,9 +17,14 @@ public struct Profile: Codable, Equatable, Sendable {
     public var gamepad = GamepadMap.standard
     /// For one gamepad each.
     public var twoGamepads = GamepadMap.sideways
+    /// Whether the right Joy-Con is player 1.
+    public var isSwapped = false
+    /// Who holds which Joy-Con with a gamepad each, player 1 first.
+    public var players: [Side] { isSwapped ? [.right, .left] : [.left, .right] }
 
     private enum CodingKeys: String, CodingKey {
         case name, output, keyMap, gamepad, twoGamepads
+        case isSwapped = "playersSwapped"
         case isMouseModeOn = "mouseMode"
         case isGyroOn = "gyroAiming"
     }
@@ -41,9 +46,10 @@ extension Profile {
         isMouseModeOn = try fields.decode(Bool.self, forKey: .isMouseModeOn)
         isGyroOn = try fields.decode(Bool.self, forKey: .isGyroOn)
         keyMap = try fields.decode(KeyMap.self, forKey: .keyMap)
-        // JoyBridge 0.1.7 didn't have these two.
+        // JoyBridge 0.1.7 didn't have these.
         gamepad = try fields.decodeIfPresent(GamepadMap.self, forKey: .gamepad) ?? .standard
         twoGamepads = try fields.decodeIfPresent(GamepadMap.self, forKey: .twoGamepads) ?? .sideways
+        isSwapped = try fields.decodeIfPresent(Bool.self, forKey: .isSwapped) ?? false
     }
 }
 
