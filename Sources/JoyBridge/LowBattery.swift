@@ -17,8 +17,10 @@ final class LowBattery: NSObject, UNUserNotificationCenterDelegate {
         let center = UNUserNotificationCenter.current()
         center.delegate = self
         center.requestAuthorization(options: [.alert, .sound]) { isAllowed, error in
-            if let error { Log.write("notifications: \(error.localizedDescription)") }
-            if isAllowed { center.add(request) }
+            guard isAllowed else {
+                return Log.write("notifications not allowed\(error.map { ": \($0.localizedDescription)" } ?? "")")
+            }
+            center.add(request) { if let error = $0 { Log.write("notification: \(error.localizedDescription)") } }
         }
     }
 
