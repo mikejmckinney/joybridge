@@ -13,9 +13,9 @@ Apple can present them as a gamepad (see [Gamepad output](#gamepad-output)).
 
 **Status:** on 25 and 26 December 2026 a pair of Joy-Cons connected to a MacBook
 Pro. They worked as a mouse, as a gamepad with rumble, as two gamepads, and aimed
-by gyro. The player lights, the Joy-Cons' own colors, Pause, Swap Players and the
-battery level work too. Matching the gyro to a game and reconnecting without SYNC
-haven't been tried on real ones.
+by gyro. The player lights, the Joy-Cons' own colors, Pause, Swap Players, the
+battery level and reconnecting without SYNC work too. Matching the gyro to a game
+hasn't been tried on real ones, and no battery has run low enough for a warning.
 The tests replay a recorded session between a right Joy-Con 2 and a Switch 2, and
 press real keys on macOS.
 
