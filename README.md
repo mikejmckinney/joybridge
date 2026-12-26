@@ -9,9 +9,12 @@ Nintendo's own Bluetooth protocol.
 The Joy-Cons act as a keyboard and mouse. A build signed with a permission from
 Apple can present them as a gamepad (see [Gamepad output](#gamepad-output)).
 
-**Status:** on 25 December 2026 a pair of Joy-Cons connected to a MacBook Pro,
-worked as a mouse and as a gamepad, and aimed by gyro in both. Matching the gyro
-to a game and pairing without SYNC haven't been tried on real ones.
+<img src="docs/controls.png" width="825" alt="The JoyBridge window: both Joy-Cons with a line from every button to what it does. The pressed ones are green, and the bottom line says what they send.">
+
+**Status:** on 25 and 26 December 2026 a pair of Joy-Cons connected to a MacBook
+Pro. They worked as a mouse, as a gamepad with rumble, as two gamepads, and aimed
+by gyro. Matching the gyro to a game, pairing without SYNC, the player lights and
+showing the Joy-Cons' own colors haven't been tried on real ones.
 The tests replay a recorded session between a right Joy-Con 2 and a Switch 2, and
 press real keys on macOS.
 
@@ -41,16 +44,49 @@ You need macOS 15 or later and Apple's command line tools
    Settings…** in the menu goes there. Without it, macOS ignores the key presses
    and refuses to create a gamepad.
 
-<img src="docs/menu.png" width="390" alt="The JoyBridge menu: a Bluetooth warning, the status of each Joy-Con, Mouse Mode, Gyro Aiming, Pause, Settings, Input Tester, Test Rumble, Reconnect Without SYNC, Forget Joy-Cons, Show Log and Quit.">
-
-*The menu on a test Mac that has no Bluetooth, which the first line reports.*
-
 After a rebuild, macOS may ignore the Accessibility switch. Remove JoyBridge
 from that list and add it again.
 
+## The window
+
+The menu has what changes often. **Open JoyBridge…** opens the window, which has
+the rest.
+
+<img src="docs/menu.png" width="390" alt="The JoyBridge menu: the status of each Joy-Con, the profile, what the Joy-Cons act as, Gyro Aiming, Pause, Open JoyBridge and Quit.">
+
+- **Controls** shows the Joy-Cons in their own colors, the buttons as you press
+  them and what each one does. Click a button to change it. **Sensors** shows the
+  sticks, the gyro and the mouse sensor in numbers.
+- **Gyro** and **Pointer** have the speeds, with a preview that moves the way
+  the pointer would.
+- **General** has the connection, permissions, Start at login, updates and the
+  log.
+
+**Pause** stops the Joy-Cons from doing anything on the Mac, and the window still
+shows every press. A gamepad stays connected while paused, so games don't lose it.
+
+## Profiles
+
+A profile keeps its own output, buttons, speeds, Mouse Mode and Gyro Aiming. Make
+one per game with **Profile > New Profile…** in the window. It starts as a copy
+of the one in use. Switch in the window or the menu. **Restore Defaults…** under
+**General** resets the one in use.
+
+Profiles are kept in `~/Library/Application Support/JoyBridge/profiles.json`,
+which JoyBridge reads when it starts. Version 0.1.6 and earlier used
+`keymap.json`. Its settings become the first profile, and the file stays as it
+was.
+
+## Player lights
+
+The lights show the player, counted from the left the way Nintendo does: one for
+player 1, two for player 2. A pair that acts as one controller is player 1. With
+two gamepads, the left Joy-Con is player 1 and the right one player 2. A game can
+number them another way: Chrome once listed the right one first.
+
 ## Start at login
 
-Turn on **Start at login** in **Settings…**. macOS lists JoyBridge under System
+Turn on **Start at login** under **General**. macOS lists JoyBridge under System
 Settings > General > Login Items, where you can turn it off again.
 
 ## Updates
@@ -58,8 +94,8 @@ Settings > General > Login Items, where you can turn it off again.
 Every change to the app that reaches `main` becomes a
 [release](https://github.com/mikejmckinney/joybridge/releases), built and signed
 by GitHub. A copy installed from a release checks for new ones every hour. It
-installs them by itself once no Joy-Con is connected. **Check for Updates…** in
-the menu does it right away.
+installs them by itself once no Joy-Con is connected. **Check for Updates…**
+under **General** does it right away.
 
 These releases open only on the owner's Mac, because Apple ties the gamepad
 permission to registered Macs. A copy you build yourself doesn't update itself.
@@ -76,14 +112,8 @@ permission to registered Macs. A copy you build yourself doesn't update itself.
 | Left stick press | Shift | Right stick press | C |
 | Plus | Escape | Minus | Tab |
 
-**Settings…** in the menu changes any of these, and the pointer and gyro speeds.
-Changes apply at once. Home, Capture, C, SL and SR do nothing until you give them
-a key.
-
-The settings are kept in `~/Library/Application Support/JoyBridge/keymap.json`.
-JoyBridge reads that file when it starts.
-
-<img src="docs/settings.png" width="440" alt="The JoyBridge settings window: a Start at login switch, a button for the Home button settings, and sliders for gyro aiming and pointer speeds.">
+Click a button under **Controls** to change any of these. Changes apply at once.
+Home, Capture, C, SL and SR do nothing until you give them a key.
 
 Some games read the keyboard hardware directly and won't see these presses.
 
@@ -99,9 +129,8 @@ slide it. Lift it and it is a controller again. Either Joy-Con works.
 | Middle click | Stick press | Stick press |
 | Scroll | Stick | Stick |
 
-Set the speeds under **Pointer** in **Settings…**. A Joy-Con
-sends about 33 reports a second to a Mac, so it won't feel as sharp as a gaming
-mouse.
+Set the speeds under **Pointer**. A Joy-Con sends about 33 reports a second
+to a Mac, so it won't feel as sharp as a gaming mouse.
 
 ## Gyro aiming
 
@@ -109,22 +138,25 @@ Turn on **Gyro Aiming**, hold ZL and turn the right Joy-Con to aim. As a keyboar
 and mouse it moves the pointer. As a gamepad it turns the view with the right
 stick, because games don't read motion from an Xbox controller. The right stick
 still works, so you can turn with the stick and fine-tune with the gyro. ZL is
-also right click, or the left trigger, which is aim in many shooters.
+also right click, or the left trigger, which is aim in many shooters. You can
+choose another button under **Gyro**.
+
+<img src="docs/gyro.png" width="660" alt="The Gyro page: an aim preview on the left, and on the right the button to hold and the speeds for games.">
 
 ### Match the gyro to a game
 
 Games turn at different speeds for the same stick tilt. **Match Gyro to Game…**
 measures yours, so that turning the Joy-Con 90 degrees turns the view 90 degrees.
-It takes about half a minute, and the menu item explains the steps. Do it again
+It takes about half a minute, and the button under **Gyro** explains the steps. Do it again
 for another game, or after changing the stick sensitivity in this one.
 
 It can't be exact in every game. It measures turning sideways, and assumes that
 looking up and down is as fast and that twice the tilt turns twice as fast. For
-fine-tuning, change **Game view speed** in **Settings…**.
+fine-tuning, change **Game view speed**.
 
 ## Two players
 
-Choose **Two gamepads, for two players** in the menu, and each Joy-Con becomes a
+Choose **Two Gamepads** in the menu, and each Joy-Con becomes a
 gamepad of its own. Hold it sideways with SL and SR on top. This needs the
 [gamepad output](#gamepad-output).
 
@@ -141,6 +173,8 @@ gamepad of its own. Hold it sideways with SL and SR on top. This needs the
 | View | Capture | C |
 | Xbox | | Home |
 
+<img src="docs/two-players.png" width="660" alt="Two players: each Joy-Con sideways, with the Xbox button of each of its own.">
+
 Each game shakes only the Joy-Con of the player it means. One Joy-Con has no
 second stick or D-pad, so games that need them won't suit this. Gyro aiming is off.
 
@@ -151,7 +185,7 @@ it plays one person at a time.
 ## Reconnecting
 
 A Joy-Con needs SYNC held each time by default, and connecting changes nothing
-stored in it. **Reconnect Without SYNC…** pairs the connected Joy-Cons with this
+stored in it. **Reconnect Without SYNC…** under **General** pairs the connected Joy-Cons with this
 Mac so that a button press reconnects them. That replaces their pairing with
 the Switch 2; attaching them to the console restores it.
 
@@ -218,7 +252,7 @@ PROVISIONING_PROFILE=path/to/profile.provisionprofile \
 
 ## Rumble
 
-**Test Rumble** in the menu shakes the connected Joy-Cons and works in any build.
+**Test rumble** in the window shakes one Joy-Con and works in any build.
 Games can only send rumble to a gamepad, so it needs the gamepad output. Strength
 stops at 44% of what the Joy-Con accepts, the limit SDL uses to protect the
 motor.
@@ -230,18 +264,13 @@ works only with the keyboard and mouse output.
 
 ## Troubleshooting
 
-**Input Tester…** in the menu shows every button, the stick, the gyro and the mouse
-sensor of each Joy-Con live, and can shake them one at a time. Turn on **Pause**
-there to keep test presses from doing anything on your Mac.
+**Controls** shows what reaches JoyBridge. **Sensors > Open Gamepad Test Page…**
+opens [hardwaretester.com](https://hardwaretester.com/gamepad), which shows what
+games get. If a press shows in JoyBridge but not on that page, check that
+JoyBridge isn't paused, that it acts as a gamepad, and that it is on under
+Accessibility.
 
-The tester shows what reaches JoyBridge. **Open Gamepad Test Page…** opens
-[hardwaretester.com](https://hardwaretester.com/gamepad), which shows what games
-get. If a press shows in the tester but not on that page, check that Pause is off,
-a gamepad mode is chosen in the menu, and JoyBridge is on under Accessibility.
-
-<img src="docs/tester.png" width="440" alt="The input tester: a dial for each stick, the buttons with the pressed ones in color, and the turning speed.">
-
-**Show Log** opens `~/Library/Logs/JoyBridge.log`, which lists each connection step.
+**Show Log** under **General** opens `~/Library/Logs/JoyBridge.log`, which lists each connection step.
 
 - *"hold SYNC until the lights run" never changes:* the Joy-Con may still be
   talking to a nearby console. Put the console to sleep and hold SYNC again.
@@ -252,12 +281,12 @@ a gamepad mode is chosen in the menu, and JoyBridge is on under Accessibility.
 - *The battery shows volts too:* the Joy-Con hasn't given its own battery level,
   so the percentage is a rough guess from the voltage. The log says why.
 - *Home opens Games on the Mac instead of the game's menu:* macOS takes that
-  button first. In **Settings…**, choose **Open Game Controller Settings…**. On
+  button first. Under **General**, choose **Open Game Controller Settings…**. On
   macOS 27, click the controller and add the game or browser to
   [Home Button Overrides](https://support.apple.com/en-us/111099). On macOS 26,
   choose **Controller Shortcuts** and turn off **Enable controller shortcuts**.
 - *Connected, but no key presses or gamepad:* check the Accessibility switch
-  above, and that **Pause** is off. If the switch is on already, remove JoyBridge
+  above, and that JoyBridge isn't paused. If the switch is on already, remove JoyBridge
   from the list and add it again.
 
 ## Development

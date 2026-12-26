@@ -148,7 +148,7 @@ struct BatteryLabel: View {
                 Image(systemName: "battery.\(symbolStep(percent))percent")
                     .symbolRenderingMode(.palette)
                     .foregroundStyle(percent <= 20 ? Theme.warning : Theme.mint, Theme.muted)
-                Text("\(percent)%").foregroundStyle(Theme.muted)
+                Text(battery.isEstimate ? "about \(percent)%" : "\(percent)%").foregroundStyle(Theme.muted)
             }
             .help(battery.summary.map { "Battery \($0)" } ?? "")
             .accessibilityElement(children: .ignore)

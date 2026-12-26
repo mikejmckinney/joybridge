@@ -29,8 +29,11 @@ public struct Battery: Equatable, Sendable {
         return min(max(Int((share * 10).rounded()), 1), 10) * 10
     }
 
+    /// Whether the percentage is only a guess.
+    public var isEstimate: Bool { level == nil }
+
     /// Shows the voltage too when the percentage is only a guess.
     public var summary: String? {
-        percent.map { "about \($0)%" + (level == nil ? " (\(String(format: "%.2f", volts)) V)" : "") }
+        percent.map { "about \($0)%" + (isEstimate ? " (\(String(format: "%.2f", volts)) V)" : "") }
     }
 }
