@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct JoyBridgeApp: App {
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @StateObject private var bridge = Bridge()
 
     var body: some Scene {
@@ -19,6 +20,12 @@ struct JoyBridgeApp: App {
         .windowResizability(.contentSize)
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
+    }
+}
+
+private final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        Appearance.chosen.apply()
     }
 }
 

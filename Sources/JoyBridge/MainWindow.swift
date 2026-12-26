@@ -40,7 +40,6 @@ struct MainWindow: View {
         // adds to this height.
         .ignoresSafeArea()
         .frame(width: 1100, height: 708)
-        .preferredColorScheme(.dark)
         .onAppear { bridge.monitor.isWatched = true }
         // macOS puts the cursor in the first number field, where keys sent by
         // the Joy-Cons would change it.
@@ -93,7 +92,7 @@ private struct TopBar: View {
                         .font(.system(size: 14, weight: page == item ? .semibold : .regular))
                         .padding(.horizontal, 12)
                         .frame(height: 30)
-                        .background(page == item ? Color(hex: 0x414B58) : .clear, in: .rect(cornerRadius: 7))
+                        .background(page == item ? Theme.chosen : .clear, in: .rect(cornerRadius: 7))
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)

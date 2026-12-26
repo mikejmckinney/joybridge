@@ -136,7 +136,7 @@ struct ControlsView: View {
             HStack(spacing: 0) {
                 Text(callout.title)
                     .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(isLit ? Theme.mint : Theme.text)
+                    .foregroundStyle(isLit ? Theme.mintText : Theme.text)
                     .frame(width: 86, alignment: .leading)
                 KeyFace(text: action(callout), isLit: isLit, isSelected: isSelected(callout)).frame(width: 98, height: 29)
             }
@@ -171,7 +171,7 @@ struct ControlsView: View {
 
     private func drawLine(to callout: Callout, in context: GraphicsContext) {
         let isLit = isLit(callout)
-        let plain = callout.isOnRail ? Theme.accentText(callout.side, bridge.colors) : Theme.muted
+        let plain = callout.isOnRail ? Theme.accentText(callout.side, bridge.colors) : Theme.leader
         let color = isLit ? Theme.mint : plain.opacity(isConnected(callout.side) ? 0.85 : 0.35)
         var line = Path()
         line.addLines(callout.line.map(Self.at))

@@ -41,28 +41,26 @@ struct JoyConDrawing: View {
     let motion: MotionMonitor
     /// Points for each unit of the drawing.
     let scale: CGFloat
-    /// Whether ZL or ZR stands out above the shoulder.
-    var showsTrigger = true
 
-    private var top: CGFloat { showsTrigger ? JoyConLayout.tabHeight : 0 }
+    private static let top = JoyConLayout.tabHeight
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             Canvas { context, _ in
                 context.scaleBy(x: scale, y: scale)
-                context.translateBy(x: 0, y: top)
+                context.translateBy(x: 0, y: Self.top)
                 JoyConArtist(
                     side: side, body: colors.map { Color($0.body) } ?? Color(hex: 0x30343C),
                     accent: accent, lights: lights, pressed: pressed
-                ).draw(in: context, showsTrigger: showsTrigger)
+                ).draw(in: context)
             }
             StickCap(side: side, isPressed: pressed.contains(side.stick), motion: motion, scale: scale)
                 .offset(
                     x: (JoyConLayout.stick(side).x - StickCap.radius) * scale,
-                    y: (JoyConLayout.stick(side).y + top - StickCap.radius) * scale
+                    y: (JoyConLayout.stick(side).y + Self.top - StickCap.radius) * scale
                 )
         }
-        .frame(width: JoyConLayout.size.width * scale, height: (JoyConLayout.size.height + top) * scale)
+        .frame(width: JoyConLayout.size.width * scale, height: (JoyConLayout.size.height + Self.top) * scale)
         .accessibilityHidden(true)
     }
 }
@@ -85,7 +83,7 @@ private struct StickCap: View {
             .overlay { Circle().fill(shade(0x45484F, 0x191B20)).padding(8 * scale) }
             .overlay { Circle().fill(shade(0x2A2E35, 0x1A1D22)).stroke(.white.opacity(0.12)).padding(11 * scale) }
             .overlay {
-                if isPressed { Circle().fill(Theme.mint.opacity(0.3)).stroke(Theme.mint, lineWidth: 2) }
+                if isPressed { Circle().fill(Color(hex: Theme.glow).opacity(0.3)).stroke(Color(hex: Theme.glow), lineWidth: 2) }
             }
             .frame(width: 2 * Self.radius * scale, height: 2 * Self.radius * scale)
             .offset(x: CGFloat(tilt.x) * Self.travel * scale, y: -CGFloat(tilt.y) * Self.travel * scale)
@@ -106,15 +104,16 @@ private struct JoyConArtist {
 
     private static let outline = Color(hex: 0x080B10)
     private static let symbol = Color(hex: 0xE4E7EA)
+    private static let glow = Color(hex: Theme.glow)
     private static let face = Gradient(colors: [Color(hex: 0x45484F), Color(hex: 0x25272C), Color(hex: 0x191B20)])
 
-    func draw(in context: GraphicsContext, showsTrigger: Bool) {
+    func draw(in context: GraphicsContext) {
         var shell = context
         if side == .right {
             shell.translateBy(x: JoyConLayout.size.width, y: 0)
             shell.scaleBy(x: -1, y: 1)
         }
-        if showsTrigger { drawTrigger(in: context) }
+        drawTrigger(in: context)
         drawRail(in: shell)
         drawShell(in: shell)
         drawStickWell(in: context)
@@ -140,7 +139,7 @@ private struct JoyConArtist {
         tab.stroke(shape, with: .color(isLit ? Theme.mint : Color(hex: 0x788695)), lineWidth: 1.5)
         tab.draw(
             Text(side == .left ? "ZL" : "ZR").font(.system(size: 23, weight: .bold))
-                .foregroundStyle(isLit ? Theme.ink : Theme.text),
+                .foregroundStyle(isLit ? Theme.ink : Self.symbol),
             at: CGPoint(x: 0, y: -8)
         )
     }
@@ -169,7 +168,7 @@ private struct JoyConArtist {
         // From the top, the left rail has SL and SR and the right one SR and SL.
         for (y, isLit) in [(CGFloat(114), isLit("leftSL", "rightSR")), (445, isLit("leftSR", "rightSL"))] {
             let button = Path(roundedRect: CGRect(x: 229, y: y, width: 8, height: 96), cornerRadius: 3)
-            shell.fill(button, with: .color(isLit ? Theme.mint : accent.mix(with: .white, by: 0.12)))
+            shell.fill(button, with: .color(isLit ? Self.glow : accent.mix(with: .white, by: 0.12)))
             shell.stroke(button, with: .color(isLit ? Theme.mint : accent.mix(with: .black, by: 0.45)), lineWidth: 1.4)
         }
     }
@@ -182,7 +181,7 @@ private struct JoyConArtist {
         shoulder.addLine(to: CGPoint(x: 25, y: 151))
         shoulder.closeSubpath()
         let isLit = isLit("l", "r")
-        shell.fill(shoulder, with: isLit ? .color(Theme.mint) : .linearGradient(
+        shell.fill(shoulder, with: isLit ? .color(Self.glow) : .linearGradient(
             Self.face, startPoint: .zero, endPoint: CGPoint(x: 0, y: 150)
         ))
         shell.stroke(shoulder, with: .color(isLit ? Theme.mint : Self.outline), lineWidth: 3)
@@ -261,7 +260,7 @@ private struct JoyConArtist {
             }
             context.stroke(cross, with: .color(Self.outline), style: StrokeStyle(lineWidth: 13, lineCap: .round))
             context.stroke(
-                cross, with: .color(isLit ? Theme.mint : Color(hex: 0x6A6E74)),
+                cross, with: .color(isLit ? Self.glow : Color(hex: 0x6A6E74)),
                 style: StrokeStyle(lineWidth: 7, lineCap: .round)
             )
         // The stick has a view of its own. The others are drawn with the shell.
@@ -280,8 +279,8 @@ private struct JoyConArtist {
         context.fill(shape, with: .linearGradient(
             Self.face, startPoint: CGPoint(x: 0, y: top), endPoint: CGPoint(x: 0, y: bottom)
         ))
-        if isLit { context.fill(shape, with: .color(Theme.mint.opacity(0.35))) }
-        context.stroke(shape, with: .color(isLit ? Theme.mint : Color(hex: 0x4F545C)), lineWidth: isLit ? 3.5 : 1.6)
+        if isLit { context.fill(shape, with: .color(Self.glow.opacity(0.35))) }
+        context.stroke(shape, with: .color(isLit ? Self.glow : Color(hex: 0x4F545C)), lineWidth: isLit ? 3.5 : 1.6)
     }
 
     private func drawText(_ text: String, _ size: CGFloat, at center: CGPoint, in context: GraphicsContext) {

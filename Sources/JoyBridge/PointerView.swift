@@ -93,7 +93,7 @@ private struct DotGrid: View {
             for x in stride(from: CGFloat(5), to: size.width, by: 26.5) {
                 for y in stride(from: CGFloat(5), to: size.height, by: 26.5) {
                     context.fill(
-                        Path(ellipseIn: CGRect(x: x, y: y, width: 2, height: 2)), with: .color(Color(hex: 0x5D7084))
+                        Path(ellipseIn: CGRect(x: x, y: y, width: 2, height: 2)), with: .color(Color(light: 0xA3B1BE, dark: 0x5D7084))
                     )
                 }
             }
