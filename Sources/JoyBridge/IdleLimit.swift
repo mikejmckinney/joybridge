@@ -32,6 +32,6 @@ struct IdleLimitPicker: View {
                 .labelsHidden()
             }
         }
-        .help("Buttons, sticks and moving a Joy-Con as a mouse count as use.")
+        .help("Buttons, sticks, aiming by gyro and moving a Joy-Con as a mouse count as use.")
     }
 }

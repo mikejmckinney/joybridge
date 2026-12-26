@@ -56,9 +56,11 @@ final class Bridge: ObservableObject {
         central.onReady = { [weak self] side, joyCon in self?.askToApprove(joyCon, side: side) }
         central.onInput = { [weak self] side, joyCon, input in
             let now = ProcessInfo.processInfo.systemUptime
-            self?.idle.receive(input, from: side, now: now)
             guard let self, let state = self.gate.receive(input, from: joyCon, side: side, now: now) else { return }
             self.pass(on: state)
+            self.idle.receive(
+                state, from: side, map: self.keyMap, isGyroOn: self.isGyroOn && self.outputKind != .twoGamepads, now: now
+            )
         }
         central.onDisconnect = { [weak self] side in
             guard let self else { return }

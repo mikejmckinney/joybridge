@@ -105,8 +105,8 @@ fixes that.
 
 Joy-Cons that nobody uses for 15 minutes turn off, to save their batteries.
 **Turn off when not used** under **General** changes the time or stops that.
-Buttons, sticks and moving a Joy-Con as a mouse count as use. Turning one in the
-air doesn't. The two count together, so using one keeps the other on. **Turn Off
+Buttons, sticks, aiming by gyro and moving a Joy-Con as a mouse count as use.
+Turning one in the air without aiming doesn't. The two count together, so using one keeps the other on. **Turn Off
 Now** does it at once.
 
 Press a button to get them back if they are paired with this Mac (see **Reconnect

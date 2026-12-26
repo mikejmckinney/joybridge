@@ -118,9 +118,9 @@ final class JoyConCentral: NSObject {
         links.values.forEach(drop)
     }
 
-    /// Turns off the Joy-Cons that are connected.
+    /// Turns off the connected Joy-Cons that may control the Mac.
     func turnOff() {
-        for link in links.values where link.session.isReady && link.offAt == nil {
+        for link in links.values where link.session.isReady && isApproved(link.id) && link.offAt == nil {
             Log.write("\(link.session.side): turning off")
             link.offAt = ProcessInfo.processInfo.systemUptime
             link.session.turnOff()

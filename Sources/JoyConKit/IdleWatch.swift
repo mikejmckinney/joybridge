@@ -3,10 +3,12 @@ import Foundation
 /// Tells when nobody has used the Joy-Cons for a while. They count together, so
 /// using one keeps the other on.
 public struct IdleWatch {
-    /// More than a worn stick moves by itself.
-    private static let stickMove: Float = 0.25
+    /// How far a stick has to move outside its dead zone.
+    private static let stickMove: Float = 0.1
     /// Counts of the mouse sensor, more than it jitters on a table.
     private static let mouseMove = 100
+    /// Degrees per second while aiming by gyro, more than one at rest reads.
+    private static let turning: Float = 10
 
     /// Each Joy-Con as it was when it was last used, not as it was a moment ago.
     /// Something that rests on a button or a stick counts only once that way.
@@ -15,9 +17,15 @@ public struct IdleWatch {
 
     public init() {}
 
+    /// Call it with each report of a Joy-Con that may control the Mac.
     /// Connecting counts as use.
-    public mutating func receive(_ input: JoyConInput, from side: Side, now: TimeInterval) {
-        if let before = last[side], !Self.isUsed(input, since: before) { return }
+    public mutating func receive(
+        _ state: GamepadState, from side: Side, map: KeyMap, isGyroOn: Bool, now: TimeInterval
+    ) {
+        let state = map.withoutDeadZones(state)
+        guard let input = state.input(side) else { return }
+        if let before = last[side], !Self.isAiming(state, side, map: map, isGyroOn: isGyroOn),
+           !Self.isUsed(input, since: before, isOnSurface: state.surfaces(after: [side]).contains(side)) { return }
         last[side] = input
         usedAt = now
     }
@@ -33,12 +41,19 @@ public struct IdleWatch {
         return true
     }
 
-    private static func isUsed(_ input: JoyConInput, since before: JoyConInput) -> Bool {
+    private static func isUsed(_ input: JoyConInput, since before: JoyConInput, isOnSurface: Bool) -> Bool {
         if input.buttons != before.buttons || length(input.stick - before.stick) > stickMove { return true }
-        guard let mouse = input.mouse, let start = before.mouse else { return false }
+        guard isOnSurface, let mouse = input.mouse, let start = before.mouse else { return false }
         // The position wraps around.
         let x = Int(Int16(bitPattern: mouse.x &- start.x)), y = Int(Int16(bitPattern: mouse.y &- start.y))
         return max(abs(x), abs(y)) > mouseMove
+    }
+
+    /// Aiming by gyro can go on for long with one button held, or none.
+    private static func isAiming(_ state: GamepadState, _ side: Side, map: KeyMap, isGyroOn: Bool) -> Bool {
+        guard isGyroOn, side == .right, let right = state.input(.right), let hold = try? map.gyroHold()
+        else { return false }
+        return state.buttons.contains(hold) && length(right.rotation) > turning
     }
 }
 
