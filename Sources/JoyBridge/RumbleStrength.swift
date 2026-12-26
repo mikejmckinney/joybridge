@@ -35,10 +35,10 @@ struct RumbleStrength: View {
             }), in: KeyMap.rumbleStrengths) { Text("Rumble strength") }
                 .labelsHidden()
                 .controlSize(.small)
-                .frame(width: 80)
+                .frame(width: 74)
             Text(strength == 0 ? "Off" : "\(Int((strength * 100).rounded()))%")
                 .monospacedDigit()
-                .frame(width: 38, alignment: .trailing)
+                .frame(width: 36, alignment: .trailing)
         }
         .font(.system(size: 13))
         .frame(height: 30)

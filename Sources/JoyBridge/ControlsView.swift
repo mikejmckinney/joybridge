@@ -28,7 +28,7 @@ struct ControlsView: View {
             ForEach(Side.allCases, id: \.self) { status($0) }
             RumbleStrength(bridge: bridge)
                 .frame(maxWidth: .infinity)
-                .offset(y: Self.at(CGPoint(x: 0, y: 874)).y)
+                .offset(x: -12, y: Self.at(CGPoint(x: 0, y: 874)).y)
             ChangeButton(selected: $selected, editing: $editing, bridge: bridge, monitor: monitor)
                 .offset(x: 31, y: 16)
             if bridge.outputKind == .gamepad {

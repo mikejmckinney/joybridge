@@ -82,7 +82,8 @@ was.
 The lights show the player, counted from the left the way Nintendo does: one for
 player 1, two for player 2. A pair that acts as one controller is player 1. With
 two gamepads, the left Joy-Con is player 1 and the right one player 2. A game can
-number them another way: Chrome once listed the right one first.
+number them another way: Chrome once listed the right one first. **Swap Players**
+fixes that.
 
 ## Start at login
 
@@ -149,6 +150,9 @@ slide it. Lift it and it is a controller again. Either Joy-Con works.
 Set the speeds under **Pointer**. A Joy-Con sends about 33 reports a second
 to a Mac, so it won't feel as sharp as a gaming mouse.
 
+**Natural scrolling** makes the page follow the stick, the way it follows two
+fingers on a trackpad. **Invert up and down** is for a stick that moves the pointer.
+
 ## Gyro aiming
 
 Turn on **Gyro Aiming**, hold ZL and turn the right Joy-Con to aim. As a keyboard
@@ -156,7 +160,9 @@ and mouse it moves the pointer. As a gamepad it turns the view with the right
 stick, because games don't read motion from an Xbox controller. The right stick
 still works, so you can turn with the stick and fine-tune with the gyro. ZL is
 also right click, or the left trigger, which is aim in many shooters. You can
-choose another button under **Gyro**.
+choose another button under **Gyro**, and turn on **Invert up and down** there.
+**Smoothing** steadies slow turns and makes them lag a little. Quick turns stay
+direct.
 
 <img src="docs/gyro.png" width="660" alt="The Gyro page: an aim preview on the left, and on the right the button to hold and the speeds for games.">
 
@@ -192,7 +198,9 @@ gamepad of its own. Hold it sideways with SL and SR on top. This needs the
 
 <img src="docs/two-players.png" width="660" alt="Two players: each Joy-Con sideways, with the Xbox button of each of its own.">
 
-Each game shakes only the Joy-Con of the player it means. One Joy-Con has no
+**Swap Players**, in the window and the menu, gives each player the other Joy-Con
+with its lights and rumble. Games keep both players. Each game shakes only the
+Joy-Con of the player it means. One Joy-Con has no
 second stick or D-pad, so games that need them won't suit this. Gyro aiming is off.
 
 The game has to take two controllers. Xbox Cloud Gaming
@@ -270,9 +278,9 @@ PROVISIONING_PROFILE=path/to/profile.provisionprofile \
 ## Rumble
 
 **Test rumble** in the window shakes one Joy-Con and works in any build.
-Games can only send rumble to a gamepad, so it needs the gamepad output. Strength
-stops at 44% of what the Joy-Con accepts, the limit SDL uses to protect the
-motor.
+Games can only send rumble to a gamepad, so it needs the gamepad output. The
+**Rumble** slider sets the strength and turns it off. Its 100% is 44% of what the
+Joy-Con accepts, the limit SDL uses to protect the motor.
 
 ## Not included
 
@@ -297,6 +305,9 @@ Accessibility.
   the internet adds its own delay, so compare with a gamepad test page.
 - *The battery shows volts too:* the Joy-Con hasn't given its own battery level,
   so the percentage is a rough guess from the voltage. The log says why.
+- *The view or pointer drifts with nobody touching the stick:* open **Sensors**
+  under **Controls** and raise that stick's **Dead zone** until its dot rests inside
+  the ring.
 - *Home opens Games on the Mac instead of the game's menu:* macOS takes that
   button first. Under **General**, choose **Open Game Controller Settings…**. On
   macOS 27, click the controller and add the game or browser to
