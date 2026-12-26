@@ -17,6 +17,8 @@ final class Bridge: ObservableObject {
     let updater = Updater.make()
     let monitor = InputMonitor()
     private let central = JoyConCentral()
+    private let frontApp = FrontApp()
+    private let lowBattery = LowBattery()
     private static let approvedKey = "approvedJoyCons"
     private let file: ProfileFile
     private var gate: InputGate
@@ -63,6 +65,7 @@ final class Bridge: ObservableObject {
             self.pass(on: state)
         }
         central.onChange = { [weak self] in self?.refresh() }
+        frontApp.watch { [weak self] in self?.switchProfile(for: $0) }
         startOutput()
         central.start()
         // Without this, quitting mid-press would leave a key held down.
@@ -186,6 +189,12 @@ final class Bridge: ObservableObject {
         var list = profiles
         list.choose(name)
         use(list)
+    }
+
+    private func switchProfile(for app: String) {
+        guard let name = profiles.name(for: app), name != profiles.active.name else { return }
+        Log.write("profile \(name), because \(app) came to the front")
+        chooseProfile(name)
     }
 
     /// Changes the profiles, saves them and applies the one in use.
@@ -419,6 +428,11 @@ final class Bridge: ObservableObject {
         if newLinks != links { links = newLinks }
         for side in Side.allCases {
             if let found = central.colors(of: side), found != colors[side] { colors[side] = found }
+        }
+        for (side, link) in newLinks {
+            if case .connected(let id, let battery, _) = link, isApproved(id) {
+                lowBattery.check(side, joyCon: id, battery)
+            }
         }
         updater?.isIdle = newLinks.values.allSatisfy { $0 == .searching }
         if newProblem != problem { problem = newProblem }

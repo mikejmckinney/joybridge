@@ -4,7 +4,6 @@ import SwiftUI
 
 struct GeneralView: View {
     @ObservedObject var bridge: Bridge
-    @State private var isAskingToReset = false
     @State private var isAskingToForget = false
 
     var body: some View {
@@ -20,7 +19,7 @@ struct GeneralView: View {
             .frame(maxHeight: .infinity)
             .background(Color(hex: 0x203040).opacity(0.75))
             Theme.line.frame(width: 1)
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 15) {
                 Heading(title: "Startup")
                 LoginToggle()
                 if GamepadOutput.isEntitled {
@@ -28,10 +27,13 @@ struct GeneralView: View {
                     homeButton
                 }
                 Rule()
+                ProfileSettings(bridge: bridge)
+                Rule()
                 maintenance
                 Spacer(minLength: 0)
             }
-            .padding(32)
+            .padding(.horizontal, 32)
+            .padding(.vertical, 26)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(Theme.bar.opacity(0.7))
         }
@@ -122,22 +124,16 @@ struct GeneralView: View {
     }
 
     @ViewBuilder private var maintenance: some View {
-        Heading(title: "Maintenance")
+        HStack(alignment: .firstTextBaseline) {
+            Heading(title: "Maintenance")
+            Text(bridge.version).font(.system(size: 13)).foregroundStyle(Theme.muted)
+        }
         HStack(spacing: 10) {
             if let updater = bridge.updater {
                 Button(action: updater.check) { Text("Check for Updates…").capLabel() }.buttonStyle(KeyCap())
             }
             Button(action: bridge.showLog) { Text("Show Log").capLabel() }.buttonStyle(KeyCap())
-            Button { isAskingToReset = true } label: { Text("Restore Defaults…").capLabel() }.buttonStyle(KeyCap())
-                .confirmationDialog(
-                    "Restore the defaults of “\(bridge.profiles.active.name)”?", isPresented: $isAskingToReset
-                ) {
-                    Button("Restore Defaults", role: .destructive) { bridge.restoreDefaults() }
-                } message: {
-                    Text("Its buttons, speeds and gyro settings go back to how they started. Other profiles stay.")
-                }
         }
-        Text(bridge.version).font(.system(size: 13)).foregroundStyle(Theme.muted)
     }
 
     private func note(_ text: String) -> some View {
