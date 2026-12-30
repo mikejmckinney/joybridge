@@ -21,6 +21,9 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks" "$app/Contents/Resourc
 cp "$products/JoyBridge" "$app/Contents/MacOS/"
 cp Resources/Info.plist "$app/Contents/"
 cp Resources/AppIcon.icns "$app/Contents/Resources/"
+# Both licenses ask to be passed on with every copy.
+cp LICENSE "$app/Contents/Resources/JoyBridge-LICENSE.txt"
+cp .build/checkouts/Sparkle/LICENSE "$app/Contents/Resources/Sparkle-LICENSE.txt"
 if [[ -n "${RELEASE_BUILD:-}" ]]; then
   feed=${UPDATE_FEED:-https://github.com/mikejmckinney/joybridge/releases/latest/download/appcast.xml}
   /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $RELEASE_BUILD" \

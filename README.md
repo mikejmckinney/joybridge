@@ -14,9 +14,10 @@ Apple can present them as a gamepad (see [Gamepad output](#gamepad-output)).
 **Status:** on 25 and 26 December 2026 a pair of Joy-Cons connected to a MacBook
 Pro. They worked as a mouse, as a gamepad with rumble, as two gamepads, and aimed
 by gyro. The player lights, the Joy-Cons' own colors, Pause, Swap Players, the
-battery level and reconnecting without SYNC work too. Matching the gyro to a game
-and turning off when not used haven't been tried on real ones, and no battery has
-run low enough for a warning.
+battery level and reconnecting without SYNC work too, and so does **Turn Off Now**
+since 30 December. Matching the gyro to a game and turning off by themselves after
+15 minutes haven't been tried on real ones, and no battery has run low enough for a
+warning.
 The tests replay a recorded session between a right Joy-Con 2 and a Switch 2, and
 press real keys on macOS.
 
@@ -282,7 +283,8 @@ right away. Apple has to approve it before you give the app to anyone else.
    generate a Mac app development profile with that App ID, certificate and
    Mac, and download it.
 
-The signed app opens only on Macs listed in the profile.
+The signed app opens only on Macs listed in the profile, and the profile lasts a
+year. See [Renew the profile](#renew-the-profile).
 
 ### Share it with other people
 
@@ -303,6 +305,41 @@ PROVISIONING_PROFILE=path/to/profile.provisionprofile \
 
 `security find-identity -v -p codesigning` lists the names to use for
 `SIGN_IDENTITY`.
+
+### Renew the profile
+
+**The profile and certificate in this repo's releases expire on 25 December 2027.**
+Install a renewed build before that day. An app with an expired profile probably
+won't open, and then it can't update itself either. Apple
+[says so](https://developer.apple.com/support/developer-id/) for Developer ID
+profiles and doesn't mention development ones.
+
+Renewing is free, but it needs a paid membership that is still active. Without one,
+Apple [closes](https://developer.apple.com/support/renewal/) the pages used here.
+
+1. In [Certificates](https://developer.apple.com/account/resources/certificates/list),
+   create a new certificate of the same type. For the releases that is Mac
+   Development, with a request made from the key they already use:
+
+   ```sh
+   openssl req -new -key key.pem -subj "/CN=JoyBridge GitHub" -out renew.certSigningRequest
+   ```
+
+2. In [Profiles](https://developer.apple.com/account/resources/profiles/list), edit
+   the profile, choose the new certificate, save it and download it.
+3. For your own build, [build](#build-with-it) with the new certificate and profile.
+   You are done.
+4. For the releases, put `key.pem`, the old `sparkle.key` and the new profile, renamed
+   to `JoyBridge.provisionprofile`, in one folder and replace the secret. Both keys
+   are in the old secret, but GitHub doesn't show it, so keep a copy somewhere safe.
+
+   ```sh
+   tar -cz key.pem JoyBridge.provisionprofile sparkle.key | base64 |
+     gh secret set RELEASE_KIT --env release --repo mikejmckinney/joybridge
+   ```
+
+5. Merge a change to the app. That builds a release, and installed copies update to
+   it. macOS may ask for Accessibility again.
 
 ## Rumble
 
@@ -378,3 +415,15 @@ gyro behavior). The gyro math is the "player space" method from
 [GyroWiki](http://gyrowiki.jibbsmart.com).
 Nintendo, Joy-Con and Nintendo Switch are Nintendo's trademarks. This project
 isn't affiliated with Nintendo.
+
+## License
+
+JoyBridge's own code is under the [MIT license](LICENSE). Two things aren't covered
+by it:
+
+- [Sparkle](https://github.com/sparkle-project/Sparkle/blob/2.11.1/LICENSE), the
+  updater inside the app, has its own license. The app includes a copy of each.
+- The short pieces of a recorded Joy-Con session in
+  [`FakeJoyCon.swift`](Tests/JoyBridgeTests/FakeJoyCon.swift) come from
+  [switch2_controller_research](https://github.com/ndeadly/switch2_controller_research),
+  which has no license. Only the tests use them.
